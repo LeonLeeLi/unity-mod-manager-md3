@@ -1,0 +1,68 @@
+name: Nightly Build (MD3 UMM Core)
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'UnityModManager/**'
+  schedule:
+    # Run daily at 03:30 UTC
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-md3-nightly:
+    name: Build MD3 UnityModManager.dll & publish md3-nightly
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build MD3 UnityModManager.dll (net35)
+        run: |
+          dotnet build UnityModManager/UnityModManager.csproj -c Release \
+            -p:SolutionDir="$PWD/" \
+            -p:EnableDefaultEmbeddedResourceItems=false \
+            -p:GeneratePackageOnBuild=false
+          mkdir -p nightly-assets
+          cp -f UnityModManager/bin/Release/net35/UnityModManager.dll nightly-assets/UnityModManager.dll
+          DLL_SHA256="$(sha256sum nightly-assets/UnityModManager.dll | awk '{print $1}')"
+          BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          SHORT_SHA="$(git rev-parse --short HEAD)"
+          cat > nightly-assets/metadata.json <<EOF
+          {
+            "channel": "md3",
+            "sha": "${GITHUB_SHA}",
+            "shortSha": "${SHORT_SHA}",
+            "builtAt": "${BUILT_AT}",
+            "sha256": "${DLL_SHA256}",
+            "downloadUrl": "https://github.com/LeonLeeLi/unity-mod-manager-md3/releases/download/md3-nightly/UnityModManager.dll"
+          }
+          EOF
+          (cd nightly-assets && zip -j UnityModManager-md3-nightly.zip UnityModManager.dll && sha256sum UnityModManager.dll UnityModManager-md3-nightly.zip metadata.json > SHA256SUMS.txt)
+          ls -lh nightly-assets/
+
+      - name: Publish rolling md3-nightly Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: md3-nightly
+          target_commitish: master
+          name: MD3 UMM Core (Nightly)
+          prerelease: true
+          make_latest: false
+          body: |
+            Automated nightly build of the **Material Design 3** in-game `UnityModManager.dll` core from `master`.
+
+            - Commit: `${{ github.sha }}`
+            - Direct DLL URL (used by the MD3 installer's auto-updater):
+              `https://github.com/LeonLeeLi/unity-mod-manager-md3/releases/download/md3-nightly/UnityModManager.dll`
+          files: nightly-assets/*

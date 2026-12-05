@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <AvaloniaResource Include="..\assets\logo-256.png" Link="Assets\logo-256.png" />
+    <AvaloniaResource Include="Localization\*.json" />
   </ItemGroup>
 
   <ItemGroup>

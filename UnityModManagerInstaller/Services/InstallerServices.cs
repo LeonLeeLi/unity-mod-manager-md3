@@ -1,17 +1,100 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityModManagerInstaller.Models;
 
 namespace UnityModManagerInstaller.Services;
 
+public static class RemoteUmmService
+{
+    private const string RepoSlug = "LeonLeeLi/unity-mod-manager-md3";
+    private static readonly HttpClient Http = CreateClient();
+
+    private static HttpClient CreateClient()
+    {
+        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("UnityModManager-MD3-Installer/0.33.4");
+        return client;
+    }
+
+    public static string GetChannelTag(UmmChannel channel) => channel switch
+    {
+        UmmChannel.Legacy => "legacy-latest",
+        _ => "md3-nightly"
+    };
+
+    public static string GetMetadataUrl(UmmChannel channel) =>
+        $"https://github.com/{RepoSlug}/releases/download/{GetChannelTag(channel)}/metadata.json";
+
+    public static string GetDllUrl(UmmChannel channel) =>
+        $"https://github.com/{RepoSlug}/releases/download/{GetChannelTag(channel)}/UnityModManager.dll";
+
+    public static async Task<RemoteChannelMetadata?> FetchMetadataAsync(UmmChannel channel, CancellationToken ct = default)
+    {
+        if (channel == UmmChannel.None) return null;
+        var json = await Http.GetStringAsync(GetMetadataUrl(channel), ct);
+        return JsonConvert.DeserializeObject<RemoteChannelMetadata>(json);
+    }
+
+    public static async Task<(string LocalDllPath, RemoteChannelMetadata? Meta)> DownloadCoreDllAsync(
+        UmmChannel channel,
+        Action<string> log,
+        CancellationToken ct = default)
+    {
+        RemoteChannelMetadata? meta = null;
+        try
+        {
+            meta = await FetchMetadataAsync(channel, ct);
+        }
+        catch (Exception ex)
+        {
+            log($"[Warning] Could not fetch {GetChannelTag(channel)} metadata: {ex.Message}");
+        }
+
+        var url = !string.IsNullOrWhiteSpace(meta?.DownloadUrl) ? meta.DownloadUrl : GetDllUrl(channel);
+        log($"Downloading {GetChannelTag(channel)} UnityModManager.dll from {url} ...");
+
+        var cacheDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "unity-mod-manager-md3",
+            "cache",
+            GetChannelTag(channel));
+        Directory.CreateDirectory(cacheDir);
+
+        var destPath = Path.Combine(cacheDir, "UnityModManager.dll");
+        var tempPath = destPath + ".download";
+
+        var bytes = await Http.GetByteArrayAsync(url, ct);
+        if (bytes.Length < 10240)
+            throw new InvalidDataException("Downloaded UnityModManager.dll appears invalid or truncated.");
+
+        await File.WriteAllBytesAsync(tempPath, bytes, ct);
+        File.Copy(tempPath, destPath, true);
+        File.Delete(tempPath);
+
+        log($"Downloaded {bytes.Length / 1024} KB -> {destPath}");
+        return (destPath, meta);
+    }
+
+    public static string ComputeFileSha256(string path)
+    {
+        using var sha = SHA256.Create();
+        using var fs = File.OpenRead(path);
+        return Convert.ToHexString(sha.ComputeHash(fs)).ToLowerInvariant();
+    }
+}
+
 public static class AssemblyInjectorService
 {
     private const string StarterTypeName = "UnityModManagerStarter";
+    private const string ChannelReceiptFile = "umm_channel.json";
 
     public static InstallationStatus Inspect(string gameFolder, GameInfoConfig game)
     {
@@ -46,6 +129,16 @@ public static class AssemblyInjectorService
             {
                 status.InstalledVersion = "Installed";
             }
+
+            try
+            {
+                status.InstalledDllSha256 = RemoteUmmService.ComputeFileSha256(ummDll);
+            }
+            catch
+            {
+            }
+
+            DetectInstalledChannel(ummDir, ummDll, status);
         }
 
         if (File.Exists(entryPath))
@@ -62,16 +155,70 @@ public static class AssemblyInjectorService
         }
 
         if (status.IsInjected && status.HasUmmDll)
-            status.StatusSummary = $"UMM {status.InstalledVersion} is installed and injected.";
+        {
+            var chLabel = status.InstalledChannel == UmmChannel.Legacy ? "Legacy" : "MD3";
+            status.StatusSummary = $"UMM {status.InstalledVersion} ({chLabel}) is installed and injected.";
+        }
         else if (status.HasUmmDll)
+        {
             status.StatusSummary = $"UMM files found ({status.InstalledVersion}), but entry assembly is not injected.";
+        }
         else
+        {
             status.StatusSummary = "Ready to install UnityModManager.";
+        }
 
         return status;
     }
 
-    public static void Install(string gameFolder, GameInfoConfig game, Action<string> log)
+    private static void DetectInstalledChannel(string ummDir, string ummDll, InstallationStatus status)
+    {
+        var receiptPath = Path.Combine(ummDir, ChannelReceiptFile);
+        if (File.Exists(receiptPath))
+        {
+            try
+            {
+                var receipt = JsonConvert.DeserializeObject<LocalChannelReceipt>(File.ReadAllText(receiptPath));
+                if (receipt != null)
+                {
+                    status.InstalledShortSha = receipt.ShortSha ?? string.Empty;
+                    if (receipt.Channel.Equals("legacy", StringComparison.OrdinalIgnoreCase))
+                    {
+                        status.InstalledChannel = UmmChannel.Legacy;
+                        return;
+                    }
+                    if (receipt.Channel.Equals("md3", StringComparison.OrdinalIgnoreCase))
+                    {
+                        status.InstalledChannel = UmmChannel.Md3;
+                        return;
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        // Fallback: inspect UnityModManager.dll for MD3Theme type
+        try
+        {
+            using var mod = ModuleDefMD.Load(File.ReadAllBytes(ummDll));
+            bool hasMd3 = mod.GetTypes().Any(t => t.Name == "MD3Theme");
+            status.InstalledChannel = hasMd3 ? UmmChannel.Md3 : UmmChannel.Legacy;
+        }
+        catch
+        {
+            status.InstalledChannel = UmmChannel.Legacy;
+        }
+    }
+
+    public static void Install(
+        string gameFolder,
+        GameInfoConfig game,
+        Action<string> log,
+        UmmChannel channel = UmmChannel.Md3,
+        string? overridePayloadDll = null,
+        RemoteChannelMetadata? remoteMeta = null)
     {
         var managed = SteamLibraryScanner.FindManagedDirectory(gameFolder)
             ?? throw new DirectoryNotFoundException("Could not locate *_Data/Managed directory.");
@@ -85,16 +232,36 @@ public static class AssemblyInjectorService
         Directory.CreateDirectory(ummDir);
 
         // 1. Copy payload UnityModManager.dll
-        var payloadDll = FindPayloadDll();
+        var payloadDll = !string.IsNullOrWhiteSpace(overridePayloadDll) && File.Exists(overridePayloadDll)
+            ? overridePayloadDll
+            : FindPayloadDll();
+
+        var destDll = Path.Combine(ummDir, "UnityModManager.dll");
         if (payloadDll != null)
         {
-            var destDll = Path.Combine(ummDir, "UnityModManager.dll");
             File.Copy(payloadDll, destDll, true);
-            log($"Copied MD3 UnityModManager.dll -> {destDll}");
+            log($"Copied {channel} UnityModManager.dll -> {destDll}");
         }
-        else if (!File.Exists(Path.Combine(ummDir, "UnityModManager.dll")))
+        else if (!File.Exists(destDll))
         {
-            throw new FileNotFoundException("Payload UnityModManager.dll not found. Please build UnityModManager.csproj first.");
+            throw new FileNotFoundException("Payload UnityModManager.dll not found.");
+        }
+
+        // Write channel receipt so future update checks track the installed channel
+        try
+        {
+            var receipt = new LocalChannelReceipt
+            {
+                Channel = channel == UmmChannel.Legacy ? "legacy" : "md3",
+                Sha = remoteMeta?.Sha ?? string.Empty,
+                ShortSha = remoteMeta?.ShortSha ?? string.Empty,
+                Sha256 = RemoteUmmService.ComputeFileSha256(destDll),
+                InstalledAt = DateTime.UtcNow.ToString("O")
+            };
+            File.WriteAllText(Path.Combine(ummDir, ChannelReceiptFile), JsonConvert.SerializeObject(receipt, Formatting.Indented));
+        }
+        catch
+        {
         }
 
         // 2. Write Config.xml
@@ -113,7 +280,7 @@ public static class AssemblyInjectorService
 
         if (module.Types.Any(t => t.Name == StarterTypeName))
         {
-            log($"Assembly {assemblyFile} is already injected; updated UMM payload and config.");
+            log($"Assembly {assemblyFile} is already injected; updated UMM payload ({channel}) and config.");
             return;
         }
 

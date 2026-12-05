@@ -1,0 +1,76 @@
+name: Sync & Build Legacy (Upstream UMM)
+
+on:
+  schedule:
+    # Run daily at 03:00 UTC to track upstream newman55/unity-mod-manager
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-and-build-legacy:
+    name: Sync upstream -> legacy & publish legacy-latest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Sync upstream master to legacy branch
+        id: sync
+        run: |
+          git remote add upstream https://github.com/newman55/unity-mod-manager.git || true
+          git fetch upstream master
+          UPSTREAM_SHA="$(git rev-parse upstream/master)"
+          UPSTREAM_SHORT="$(git rev-parse --short upstream/master)"
+          echo "sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
+          echo "short=$UPSTREAM_SHORT" >> "$GITHUB_OUTPUT"
+          git checkout -B legacy upstream/master
+          git push origin legacy --force
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build upstream legacy UnityModManager.dll (net35)
+        run: |
+          dotnet build UnityModManager/UnityModManager.csproj -c Release \
+            -p:SolutionDir="$PWD/" \
+            -p:EnableDefaultEmbeddedResourceItems=false \
+            -p:GeneratePackageOnBuild=false
+          mkdir -p legacy-assets
+          cp -f UnityModManager/bin/Release/net35/UnityModManager.dll legacy-assets/UnityModManager.dll
+          DLL_SHA256="$(sha256sum legacy-assets/UnityModManager.dll | awk '{print $1}')"
+          BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          cat > legacy-assets/metadata.json <<EOF
+          {
+            "channel": "legacy",
+            "sha": "${{ steps.sync.outputs.sha }}",
+            "shortSha": "${{ steps.sync.outputs.short }}",
+            "builtAt": "${BUILT_AT}",
+            "sha256": "${DLL_SHA256}",
+            "downloadUrl": "https://github.com/LeonLeeLi/unity-mod-manager-md3/releases/download/legacy-latest/UnityModManager.dll"
+          }
+          EOF
+          (cd legacy-assets && zip -j UnityModManager-legacy.zip UnityModManager.dll && sha256sum UnityModManager.dll UnityModManager-legacy.zip metadata.json > SHA256SUMS.txt)
+          ls -lh legacy-assets/
+
+      - name: Publish rolling legacy-latest Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: legacy-latest
+          target_commitish: legacy
+          name: Upstream Legacy UMM (Latest)
+          prerelease: true
+          make_latest: false
+          body: |
+            Automated build of unmodified upstream [newman55/unity-mod-manager](https://github.com/newman55/unity-mod-manager) from the `legacy` branch.
+
+            - Upstream commit: `${{ steps.sync.outputs.sha }}`
+            - Direct DLL URL (used by the MD3 installer's **Install Legacy** button):
+              `https://github.com/LeonLeeLi/unity-mod-manager-md3/releases/download/legacy-latest/UnityModManager.dll`
+          files: legacy-assets/*

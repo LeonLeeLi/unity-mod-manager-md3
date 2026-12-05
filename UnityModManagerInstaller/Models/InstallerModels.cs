@@ -38,6 +38,32 @@ public class ModItem
     public bool Enabled { get; set; } = true;
 }
 
+public enum UmmChannel
+{
+    None,
+    Md3,
+    Legacy
+}
+
+public class RemoteChannelMetadata
+{
+    public string Channel { get; set; } = string.Empty;
+    public string Sha { get; set; } = string.Empty;
+    public string ShortSha { get; set; } = string.Empty;
+    public string BuiltAt { get; set; } = string.Empty;
+    public string Sha256 { get; set; } = string.Empty;
+    public string DownloadUrl { get; set; } = string.Empty;
+}
+
+public class LocalChannelReceipt
+{
+    public string Channel { get; set; } = "md3";
+    public string Sha { get; set; } = string.Empty;
+    public string ShortSha { get; set; } = string.Empty;
+    public string Sha256 { get; set; } = string.Empty;
+    public string InstalledAt { get; set; } = string.Empty;
+}
+
 public class InstallationStatus
 {
     public bool ManagedDirFound { get; set; }
@@ -47,5 +73,8 @@ public class InstallationStatus
     public bool HasBackup { get; set; }
     public bool HasUmmDll { get; set; }
     public string InstalledVersion { get; set; } = "Not installed";
+    public UmmChannel InstalledChannel { get; set; } = UmmChannel.None;
+    public string InstalledDllSha256 { get; set; } = string.Empty;
+    public string InstalledShortSha { get; set; } = string.Empty;
     public string StatusSummary { get; set; } = "Select a game folder to inspect.";
 }

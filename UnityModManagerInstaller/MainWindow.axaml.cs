@@ -16,6 +16,12 @@ namespace UnityModManagerInstaller;
 public partial class MainWindow : Window
 {
     private readonly List<GameInfoConfig> _games;
+    private readonly InstallerAppSettings _settings;
+    private InstallationStatus _lastStatus = new();
+    private CancellationTokenSource? _updateCheckCts;
+    private bool _isBusy = false;
+    private bool _isInitializing = true;
+    private int _currentPage = 0;
     private bool _isDark = true;
     private int _paletteIndex = 0;
 
@@ -32,17 +38,90 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
+        _settings = InstallerSettingsService.Load();
+        LocalizationService.Initialize(_settings.Language);
+        LocalizationService.LanguageChanged += ApplyLocalization;
+
+        LanguageComboBox.ItemsSource = LocalizationService.AvailableLanguages;
+        var langIdx = LocalizationService.AvailableLanguages
+            .ToList()
+            .FindIndex(l => l.Code.Equals(LocalizationService.CurrentLanguageCode, StringComparison.OrdinalIgnoreCase));
+        LanguageComboBox.SelectedIndex = langIdx >= 0 ? langIdx : 0;
+
+        AutoCheckUpdatesBox.IsChecked = _settings.AutoCheckUpdates;
+
         _games = GameConfigService.LoadConfigs();
         GameComboBox.ItemsSource = _games;
         if (_games.Count > 0)
             GameComboBox.SelectedIndex = 0;
 
+        _isInitializing = false;
+
+        ApplyLocalization();
         AddHandler(DragDrop.DropEvent, OnWindowDrop);
         AppendLog("Unity Mod Manager MD3 Installer ready.");
         TryAutoDetectCurrentGame();
     }
 
     private GameInfoConfig? SelectedGame => GameComboBox.SelectedItem as GameInfoConfig;
+
+    private void ApplyLocalization()
+    {
+        Title = LocalizationService.T("app.title");
+        NavInstallLabel.Text = LocalizationService.T("nav.install");
+        NavModsLabel.Text = LocalizationService.T("nav.mods");
+        NavLogsLabel.Text = LocalizationService.T("nav.logs");
+
+        ToolTip.SetTip(ThemeToggleBtn, LocalizationService.T("tooltip.theme"));
+        ToolTip.SetTip(PaletteCycleBtn, LocalizationService.T("tooltip.palette"));
+        ToolTip.SetTip(LanguageComboBox, LocalizationService.T("tooltip.language"));
+
+        GameTargetTitle.Text = LocalizationService.T("install.gameTarget");
+        AutoDetectBtnText.Text = LocalizationService.T("install.autoDetect");
+        BrowseBtnText.Text = LocalizationService.T("install.browse");
+        GameFolderBox.Watermark = LocalizationService.T("install.folderWatermark");
+
+        InspectionTitle.Text = LocalizationService.T("install.statusTitle");
+        ManagedPathLabel.Text = LocalizationService.T("install.managedPath");
+        UmmVersionLabel.Text = LocalizationService.T("install.ummVersion");
+        ChannelLabel.Text = LocalizationService.T("install.channel");
+        BackupLabel.Text = LocalizationService.T("install.backup");
+        UpdateStatusLabel.Text = LocalizationService.T("install.updateStatus");
+        AutoCheckUpdatesBox.Content = LocalizationService.T("install.autoCheck");
+        CheckUpdateBtnText.Text = LocalizationService.T("install.checkNow");
+        RestoreButtonText.Text = LocalizationService.T("install.btnRestore");
+
+        InstallModZipBtnText.Text = LocalizationService.T("mods.installZip");
+        RefreshModsBtnText.Text = LocalizationService.T("mods.refresh");
+        DropTipText.Text = LocalizationService.T("mods.dropTip");
+
+        LoadGameLogBtnText.Text = LocalizationService.T("logs.loadGameLog");
+        ClearLogBtn.Content = LocalizationService.T("logs.clear");
+
+        UpdatePageHeader();
+        UpdateInspectionLabels();
+        if (_currentPage == 1)
+            RefreshModsList();
+    }
+
+    private void UpdatePageHeader()
+    {
+        switch (_currentPage)
+        {
+            case 1:
+                PageTitleText.Text = LocalizationService.T("page.mods.title");
+                PageSubtitleText.Text = LocalizationService.T("page.mods.subtitle");
+                break;
+            case 2:
+                PageTitleText.Text = LocalizationService.T("page.logs.title");
+                PageSubtitleText.Text = LocalizationService.T("page.logs.subtitle");
+                break;
+            default:
+                PageTitleText.Text = LocalizationService.T("page.install.title");
+                PageSubtitleText.Text = LocalizationService.T("page.install.subtitle");
+                break;
+        }
+    }
 
     private void AppendLog(string message)
     {
@@ -52,32 +131,52 @@ public partial class MainWindow : Window
             : LogTextBox.Text + Environment.NewLine + line;
     }
 
+    private void OnLanguageSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_isInitializing) return;
+        if (LanguageComboBox.SelectedItem is LanguageOption opt)
+        {
+            _settings.Language = opt.Code;
+            InstallerSettingsService.Save(_settings);
+            LocalizationService.SetLanguage(opt.Code);
+        }
+    }
+
+    private void OnAutoCheckChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _settings.AutoCheckUpdates = AutoCheckUpdatesBox.IsChecked == true;
+        InstallerSettingsService.Save(_settings);
+        if (_settings.AutoCheckUpdates && _lastStatus.HasUmmDll)
+            _ = CheckChannelUpdateAsync();
+    }
+
     private void OnNavInstallClick(object? sender, RoutedEventArgs e)
     {
+        _currentPage = 0;
         InstallPage.IsVisible = true;
         ModsPage.IsVisible = false;
         LogsPage.IsVisible = false;
-        PageTitleText.Text = "Install Unity Mod Manager";
-        PageSubtitleText.Text = "Native Linux & Windows MD3 Installer";
+        UpdatePageHeader();
     }
 
     private void OnNavModsClick(object? sender, RoutedEventArgs e)
     {
+        _currentPage = 1;
         InstallPage.IsVisible = false;
         ModsPage.IsVisible = true;
         LogsPage.IsVisible = false;
-        PageTitleText.Text = "Installed Mods";
-        PageSubtitleText.Text = "Manage, enable, disable, or install .zip mods";
+        UpdatePageHeader();
         RefreshModsList();
     }
 
     private void OnNavLogsClick(object? sender, RoutedEventArgs e)
     {
+        _currentPage = 2;
         InstallPage.IsVisible = false;
         ModsPage.IsVisible = false;
         LogsPage.IsVisible = true;
-        PageTitleText.Text = "Installer & Game Logs";
-        PageSubtitleText.Text = "Diagnostic output for injection and runtime loading";
+        UpdatePageHeader();
     }
 
     private void OnToggleThemeClick(object? sender, RoutedEventArgs e)
@@ -96,11 +195,13 @@ public partial class MainWindow : Window
 
     private void OnGameSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
+        if (_isInitializing) return;
         TryAutoDetectCurrentGame();
     }
 
     private void OnFolderTextChanged(object? sender, TextChangedEventArgs e)
     {
+        if (_isInitializing) return;
         RefreshInspection();
     }
 
@@ -143,36 +244,173 @@ public partial class MainWindow : Window
     {
         if (SelectedGame == null || string.IsNullOrWhiteSpace(GameFolderBox.Text))
         {
-            StatusSummaryText.Text = "Select a game folder to inspect.";
-            ManagedPathText.Text = "-";
-            InstalledVersionText.Text = "Not installed";
-            BackupStatusText.Text = "None";
-            InstallButton.IsEnabled = false;
-            RestoreButton.IsEnabled = false;
+            _lastStatus = new InstallationStatus();
+            UpdateInspectionLabels();
+            UpdateStatusText.Text = LocalizationService.T("status.checkSkipped");
             return;
         }
 
-        var status = AssemblyInjectorService.Inspect(GameFolderBox.Text.Trim(), SelectedGame);
-        StatusSummaryText.Text = status.StatusSummary;
-        ManagedPathText.Text = status.ManagedDirFound ? status.ManagedDir : "Not found";
-        InstalledVersionText.Text = status.InstalledVersion;
-        BackupStatusText.Text = status.HasBackup ? "Available (.original_)" : "None";
-        InstallButton.IsEnabled = status.ManagedDirFound;
-        InstallButtonText.Text = status.IsInjected ? "Update UMM (MD3)" : "Install UMM (MD3)";
-        RestoreButton.IsEnabled = status.HasBackup;
+        _lastStatus = AssemblyInjectorService.Inspect(GameFolderBox.Text.Trim(), SelectedGame);
+        UpdateInspectionLabels();
+
+        if (_settings.AutoCheckUpdates && _lastStatus.HasUmmDll && _lastStatus.InstalledChannel != UmmChannel.None)
+        {
+            _ = CheckChannelUpdateAsync();
+        }
+        else
+        {
+            UpdateStatusText.Text = LocalizationService.T("status.checkSkipped");
+        }
     }
 
-    private void OnInstallClick(object? sender, RoutedEventArgs e)
+    private void UpdateInspectionLabels()
     {
-        if (SelectedGame == null || string.IsNullOrWhiteSpace(GameFolderBox.Text)) return;
+        if (!_lastStatus.ManagedDirFound)
+        {
+            StatusSummaryText.Text = string.IsNullOrWhiteSpace(GameFolderBox.Text)
+                ? LocalizationService.T("status.selectFolder")
+                : _lastStatus.StatusSummary;
+            ManagedPathText.Text = string.IsNullOrWhiteSpace(GameFolderBox.Text) ? "-" : LocalizationService.T("status.notFound");
+            InstalledVersionText.Text = LocalizationService.T("status.notInstalled");
+            InstalledChannelText.Text = LocalizationService.T("status.channelUnknown");
+            BackupStatusText.Text = LocalizationService.T("status.none");
+        }
+        else
+        {
+            StatusSummaryText.Text = _lastStatus.StatusSummary;
+            ManagedPathText.Text = _lastStatus.ManagedDir;
+            InstalledVersionText.Text = _lastStatus.HasUmmDll ? _lastStatus.InstalledVersion : LocalizationService.T("status.notInstalled");
+            InstalledChannelText.Text = _lastStatus.InstalledChannel switch
+            {
+                UmmChannel.Md3 => LocalizationService.T("status.channelMd3") + (string.IsNullOrEmpty(_lastStatus.InstalledShortSha) ? "" : $" ({_lastStatus.InstalledShortSha})"),
+                UmmChannel.Legacy => LocalizationService.T("status.channelLegacy") + (string.IsNullOrEmpty(_lastStatus.InstalledShortSha) ? "" : $" ({_lastStatus.InstalledShortSha})"),
+                _ => LocalizationService.T("status.channelUnknown")
+            };
+            BackupStatusText.Text = _lastStatus.HasBackup ? LocalizationService.T("status.backupAvailable") : LocalizationService.T("status.none");
+        }
+
+        InstallMd3ButtonText.Text = (_lastStatus.IsInjected && _lastStatus.InstalledChannel == UmmChannel.Md3)
+            ? LocalizationService.T("install.btnMd3Update")
+            : LocalizationService.T("install.btnMd3Install");
+
+        InstallLegacyButtonText.Text = (_lastStatus.IsInjected && _lastStatus.InstalledChannel == UmmChannel.Legacy)
+            ? LocalizationService.T("install.btnLegacyUpdate")
+            : LocalizationService.T("install.btnLegacyInstall");
+
+        SetActionButtonsEnabled();
+    }
+
+    private void SetActionButtonsEnabled()
+    {
+        InstallMd3Button.IsEnabled = !_isBusy && _lastStatus.ManagedDirFound;
+        InstallLegacyButton.IsEnabled = !_isBusy && _lastStatus.ManagedDirFound;
+        RestoreButton.IsEnabled = !_isBusy && _lastStatus.HasBackup;
+        CheckUpdateBtn.IsEnabled = !_isBusy && _lastStatus.HasUmmDll && _lastStatus.InstalledChannel != UmmChannel.None;
+    }
+
+    private async void OnCheckUpdateClick(object? sender, RoutedEventArgs e)
+    {
+        await CheckChannelUpdateAsync();
+    }
+
+    private async Task CheckChannelUpdateAsync()
+    {
+        if (!_lastStatus.HasUmmDll || _lastStatus.InstalledChannel == UmmChannel.None)
+        {
+            UpdateStatusText.Text = LocalizationService.T("status.checkSkipped");
+            return;
+        }
+
+        _updateCheckCts?.Cancel();
+        _updateCheckCts = new CancellationTokenSource();
+        var ct = _updateCheckCts.Token;
+        var channel = _lastStatus.InstalledChannel;
+
+        UpdateStatusText.Text = LocalizationService.T("status.checking");
         try
         {
-            AssemblyInjectorService.Install(GameFolderBox.Text.Trim(), SelectedGame, AppendLog);
+            var meta = await RemoteUmmService.FetchMetadataAsync(channel, ct);
+            if (ct.IsCancellationRequested || meta == null) return;
+
+            var tag = RemoteUmmService.GetChannelTag(channel);
+            if (!string.IsNullOrWhiteSpace(meta.Sha256) &&
+                !string.Equals(meta.Sha256, _lastStatus.InstalledDllSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                UpdateStatusText.Text = LocalizationService.Tf("status.updateAvailable", tag, meta.ShortSha);
+                AppendLog($"Update available for {tag}: commit {meta.ShortSha} (built {meta.BuiltAt}).");
+            }
+            else
+            {
+                UpdateStatusText.Text = LocalizationService.Tf("status.upToDate", $"{tag} @ {meta.ShortSha}");
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusText.Text = LocalizationService.Tf("status.checkFailed", ex.Message);
+            AppendLog($"[Warning] Update check failed for {RemoteUmmService.GetChannelTag(channel)}: {ex.Message}");
+        }
+    }
+
+    private async void OnInstallMd3Click(object? sender, RoutedEventArgs e)
+    {
+        await InstallChannelAsync(UmmChannel.Md3);
+    }
+
+    private async void OnInstallLegacyClick(object? sender, RoutedEventArgs e)
+    {
+        await InstallChannelAsync(UmmChannel.Legacy);
+    }
+
+    private async Task InstallChannelAsync(UmmChannel channel)
+    {
+        if (SelectedGame == null || string.IsNullOrWhiteSpace(GameFolderBox.Text) || _isBusy) return;
+
+        _isBusy = true;
+        SetActionButtonsEnabled();
+
+        var folder = GameFolderBox.Text.Trim();
+        var game = SelectedGame;
+        var prevBtnText = channel == UmmChannel.Md3 ? InstallMd3ButtonText.Text : InstallLegacyButtonText.Text;
+        if (channel == UmmChannel.Md3) InstallMd3ButtonText.Text = LocalizationService.T("install.downloading");
+        else InstallLegacyButtonText.Text = LocalizationService.T("install.downloading");
+
+        try
+        {
+            string? downloadedDll = null;
+            RemoteChannelMetadata? meta = null;
+
+            try
+            {
+                var res = await RemoteUmmService.DownloadCoreDllAsync(channel, AppendLog);
+                downloadedDll = res.LocalDllPath;
+                meta = res.Meta;
+            }
+            catch (Exception ex)
+            {
+                if (channel == UmmChannel.Legacy)
+                {
+                    AppendLog($"[Error] Failed to download upstream Legacy UMM: {ex.Message}");
+                    return;
+                }
+                AppendLog($"[Warning] Could not fetch remote MD3 nightly ({ex.Message}); falling back to bundled MD3 Payload.");
+            }
+
+            AssemblyInjectorService.Install(folder, game, AppendLog, channel, downloadedDll, meta);
             RefreshInspection();
         }
         catch (Exception ex)
         {
-            AppendLog($"[Error] Install failed: {ex.Message}");
+            AppendLog($"[Error] Install ({channel}) failed: {ex.Message}");
+        }
+        finally
+        {
+            _isBusy = false;
+            if (channel == UmmChannel.Md3) InstallMd3ButtonText.Text = prevBtnText;
+            else InstallLegacyButtonText.Text = prevBtnText;
+            UpdateInspectionLabels();
         }
     }
 
@@ -253,7 +491,7 @@ public partial class MainWindow : Window
         ModsListPanel.Children.Clear();
         if (SelectedGame == null || string.IsNullOrWhiteSpace(GameFolderBox.Text))
         {
-            ModsListPanel.Children.Add(new TextBlock { Text = "Select a game folder on the Install tab first.", Opacity = 0.7 });
+            ModsListPanel.Children.Add(new TextBlock { Text = LocalizationService.T("mods.selectFirst"), Opacity = 0.7 });
             return;
         }
 
@@ -261,7 +499,7 @@ public partial class MainWindow : Window
         var mods = ModPackageService.LoadInstalledMods(folder, SelectedGame);
         if (mods.Count == 0)
         {
-            ModsListPanel.Children.Add(new TextBlock { Text = "No mods installed in this game's Mods folder.", Opacity = 0.7 });
+            ModsListPanel.Children.Add(new TextBlock { Text = LocalizationService.T("mods.empty"), Opacity = 0.7 });
             return;
         }
 
@@ -287,8 +525,8 @@ public partial class MainWindow : Window
             var toggle = new ToggleSwitch
             {
                 IsChecked = mod.Enabled,
-                OnContent = "Enabled",
-                OffContent = "Disabled",
+                OnContent = LocalizationService.T("mods.enabled"),
+                OffContent = LocalizationService.T("mods.disabled"),
                 Margin = new Thickness(12, 0)
             };
             toggle.IsCheckedChanged += (_, _) =>
@@ -326,7 +564,7 @@ public partial class MainWindow : Window
     {
         if (string.IsNullOrWhiteSpace(GameFolderBox.Text)) return;
         var text = ModPackageService.ReadGameUmmLog(GameFolderBox.Text.Trim());
-        LogTextBox.Text = string.IsNullOrEmpty(text) ? "UnityModManager/Log.txt not found." : text;
+        LogTextBox.Text = string.IsNullOrEmpty(text) ? LocalizationService.T("logs.notFound") : text;
     }
 
     private void OnClearLogClick(object? sender, RoutedEventArgs e)
