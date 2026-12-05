@@ -10,10 +10,11 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
-# Sanitize version for deb/rpm (strip leading 'v' and any -suffix for RPM Version field)
+# Sanitize version for deb/rpm/arch (strip leading 'v')
 CLEAN_VER="${VERSION#v}"
 RPM_VER="${CLEAN_VER%%-*}"
 DEB_VER="${CLEAN_VER}"
+ARCH_VER="${CLEAN_VER//-/.}"
 
 ICON_PNG="$WORK_DIR/unity-mod-manager-md3.png"
 if command -v convert >/dev/null 2>&1 && [[ -f "$REPO_ROOT/UnityModManagerApp/icon.ico" ]]; then
@@ -78,7 +79,7 @@ rpmbuild -bb "$SCRIPT_DIR/unity-mod-manager-md3.spec" \
   --define "icon_png $ICON_PNG"
 cp -f "$RPM_TOP"/RPMS/x86_64/*.rpm "$OUT_DIR/unity-mod-manager-md3-${CLEAN_VER}-1.x86_64.rpm"
 
-echo "==> [4/4] Building AppImage..."
+echo "==> [4/5] Building AppImage..."
 APPDIR="$WORK_DIR/AppDir"
 mkdir -p "$APPDIR/usr/bin/Payload" \
          "$APPDIR/usr/share/applications" \
@@ -100,6 +101,37 @@ chmod +x "$APPDIR/AppRun"
 
 APPIMAGETOOL="${APPIMAGETOOL:-appimagetool}"
 ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" "$APPDIR" "$OUT_DIR/UnityModManager-MD3-${CLEAN_VER}-x86_64.AppImage"
+
+echo "==> [5/5] Building Arch Linux .pkg.tar.zst package..."
+ARCH_ROOT="$WORK_DIR/arch_root"
+mkdir -p "$ARCH_ROOT/opt/unity-mod-manager-md3/Payload" \
+         "$ARCH_ROOT/usr/bin" \
+         "$ARCH_ROOT/usr/share/applications" \
+         "$ARCH_ROOT/usr/share/icons/hicolor/256x256/apps"
+
+install -m 0755 "$PUBLISH_DIR/UnityModManagerInstaller" "$ARCH_ROOT/opt/unity-mod-manager-md3/UnityModManagerInstaller"
+install -m 0644 "$PUBLISH_DIR/Payload/UnityModManager.dll" "$ARCH_ROOT/opt/unity-mod-manager-md3/Payload/UnityModManager.dll"
+ln -sf /opt/unity-mod-manager-md3/UnityModManagerInstaller "$ARCH_ROOT/usr/bin/unity-mod-manager-md3"
+install -m 0644 "$SCRIPT_DIR/unity-mod-manager-md3.desktop" "$ARCH_ROOT/usr/share/applications/unity-mod-manager-md3.desktop"
+install -m 0644 "$ICON_PNG" "$ARCH_ROOT/usr/share/icons/hicolor/256x256/apps/unity-mod-manager-md3.png"
+
+PKG_SIZE="$(du -sb "$ARCH_ROOT" | awk '{print $1}')"
+BUILD_DATE="$(date +%s)"
+cat >"$ARCH_ROOT/.PKGINFO" <<EOF
+pkgname = unity-mod-manager-md3
+pkgbase = unity-mod-manager-md3
+pkgver = ${ARCH_VER}-1
+pkgdesc = Unity Mod Manager (Material Design 3) Installer for Linux
+url = https://github.com/LeonLeeLi/unity-mod-manager-md3
+builddate = ${BUILD_DATE}
+packager = LeonLeeLi <LeonLeeLi@users.noreply.github.com>
+size = ${PKG_SIZE}
+arch = x86_64
+license = MIT
+EOF
+
+tar --owner=0 --group=0 -C "$ARCH_ROOT" -cf - .PKGINFO opt usr \
+  | zstd -19 -T0 -o "$OUT_DIR/unity-mod-manager-md3-${ARCH_VER}-1-x86_64.pkg.tar.zst"
 
 echo "==> All Linux packages generated in $OUT_DIR:"
 ls -lh "$OUT_DIR"
