@@ -16,12 +16,15 @@ RPM_VER="${CLEAN_VER%%-*}"
 DEB_VER="${CLEAN_VER}"
 ARCH_VER="${CLEAN_VER//-/.}"
 
+ICON_SVG="$REPO_ROOT/assets/logo.svg"
 ICON_PNG="$WORK_DIR/unity-mod-manager-md3.png"
-if command -v convert >/dev/null 2>&1 && [[ -f "$REPO_ROOT/UnityModManagerApp/icon.ico" ]]; then
-  convert "$REPO_ROOT/UnityModManagerApp/icon.ico[0]" -resize 256x256 "$ICON_PNG" || \
-    convert -size 256x256 xc:"#6750A4" "$ICON_PNG"
+if [[ -f "$REPO_ROOT/assets/logo-256.png" ]]; then
+  cp -f "$REPO_ROOT/assets/logo-256.png" "$ICON_PNG"
+elif command -v rsvg-convert >/dev/null 2>&1 && [[ -f "$ICON_SVG" ]]; then
+  rsvg-convert -w 256 -h 256 "$ICON_SVG" -o "$ICON_PNG"
+elif command -v convert >/dev/null 2>&1 && [[ -f "$ICON_SVG" ]]; then
+  convert -background none "$ICON_SVG" -resize 256x256 "$ICON_PNG"
 else
-  # Fallback minimal valid 1x1 PNG if imagemagick is unavailable
   python3 - "$ICON_PNG" <<'PY'
 import base64, sys
 from pathlib import Path
@@ -37,13 +40,15 @@ mkdir -p "$DEB_ROOT/DEBIAN" \
          "$DEB_ROOT/opt/unity-mod-manager-md3/Payload" \
          "$DEB_ROOT/usr/bin" \
          "$DEB_ROOT/usr/share/applications" \
-         "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps"
+         "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps" \
+         "$DEB_ROOT/usr/share/icons/hicolor/scalable/apps"
 
 install -m 0755 "$PUBLISH_DIR/UnityModManagerInstaller" "$DEB_ROOT/opt/unity-mod-manager-md3/UnityModManagerInstaller"
 install -m 0644 "$PUBLISH_DIR/Payload/UnityModManager.dll" "$DEB_ROOT/opt/unity-mod-manager-md3/Payload/UnityModManager.dll"
 ln -sf /opt/unity-mod-manager-md3/UnityModManagerInstaller "$DEB_ROOT/usr/bin/unity-mod-manager-md3"
 install -m 0644 "$SCRIPT_DIR/unity-mod-manager-md3.desktop" "$DEB_ROOT/usr/share/applications/unity-mod-manager-md3.desktop"
 install -m 0644 "$ICON_PNG" "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/unity-mod-manager-md3.png"
+[[ -f "$ICON_SVG" ]] && install -m 0644 "$ICON_SVG" "$DEB_ROOT/usr/share/icons/hicolor/scalable/apps/unity-mod-manager-md3.svg"
 
 INSTALLED_SIZE="$(du -sk "$DEB_ROOT/opt" | awk '{print $1}')"
 cat >"$DEB_ROOT/DEBIAN/control" <<EOF
@@ -68,7 +73,8 @@ rpmbuild -bb "$SCRIPT_DIR/unity-mod-manager-md3.spec" \
   --define "pkg_version $RPM_VER" \
   --define "src_dir $PUBLISH_DIR" \
   --define "packaging_dir $SCRIPT_DIR" \
-  --define "icon_png $ICON_PNG"
+  --define "icon_png $ICON_PNG" \
+  --define "icon_svg $ICON_SVG"
 cp -f "$RPM_TOP"/RPMS/x86_64/*.rpm "$OUT_DIR/unity-mod-manager-md3-${CLEAN_VER}-1.x86_64.rpm"
 
 echo "==> [3/4] Building AppImage..."
@@ -99,13 +105,15 @@ ARCH_ROOT="$WORK_DIR/arch_root"
 mkdir -p "$ARCH_ROOT/opt/unity-mod-manager-md3/Payload" \
          "$ARCH_ROOT/usr/bin" \
          "$ARCH_ROOT/usr/share/applications" \
-         "$ARCH_ROOT/usr/share/icons/hicolor/256x256/apps"
+         "$ARCH_ROOT/usr/share/icons/hicolor/256x256/apps" \
+         "$ARCH_ROOT/usr/share/icons/hicolor/scalable/apps"
 
 install -m 0755 "$PUBLISH_DIR/UnityModManagerInstaller" "$ARCH_ROOT/opt/unity-mod-manager-md3/UnityModManagerInstaller"
 install -m 0644 "$PUBLISH_DIR/Payload/UnityModManager.dll" "$ARCH_ROOT/opt/unity-mod-manager-md3/Payload/UnityModManager.dll"
 ln -sf /opt/unity-mod-manager-md3/UnityModManagerInstaller "$ARCH_ROOT/usr/bin/unity-mod-manager-md3"
 install -m 0644 "$SCRIPT_DIR/unity-mod-manager-md3.desktop" "$ARCH_ROOT/usr/share/applications/unity-mod-manager-md3.desktop"
 install -m 0644 "$ICON_PNG" "$ARCH_ROOT/usr/share/icons/hicolor/256x256/apps/unity-mod-manager-md3.png"
+[[ -f "$ICON_SVG" ]] && install -m 0644 "$ICON_SVG" "$ARCH_ROOT/usr/share/icons/hicolor/scalable/apps/unity-mod-manager-md3.svg"
 
 PKG_SIZE="$(du -sb "$ARCH_ROOT" | awk '{print $1}')"
 BUILD_DATE="$(date +%s)"

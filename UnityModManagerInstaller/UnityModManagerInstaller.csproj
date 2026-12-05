@@ -10,7 +10,12 @@
     <AssemblyName>UnityModManagerInstaller</AssemblyName>
     <RootNamespace>UnityModManagerInstaller</RootNamespace>
     <Version>0.33.4</Version>
+    <ApplicationIcon>..\assets\logo.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="..\assets\logo-256.png" Link="Assets\logo-256.png" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.2.5" />

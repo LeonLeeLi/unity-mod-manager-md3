@@ -25,8 +25,8 @@ SetCompressor /SOLID lzma
 Unicode True
 
 !define MUI_ABORTWARNING
-!define MUI_ICON "..\..\UnityModManagerApp\icon.ico"
-!define MUI_UNICON "..\..\UnityModManagerApp\icon.ico"
+!define MUI_ICON "..\..\assets\logo.ico"
+!define MUI_UNICON "..\..\assets\logo.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
 
 !insertmacro MUI_PAGE_WELCOME

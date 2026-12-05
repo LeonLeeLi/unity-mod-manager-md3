@@ -4,6 +4,7 @@
         xmlns:icons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
         x:Class="UnityModManagerInstaller.MainWindow"
         Title="Unity Mod Manager — Material Design 3 Installer"
+        Icon="avares://UnityModManagerInstaller/Assets/logo-256.png"
         Width="980"
         Height="660"
         MinWidth="820"
@@ -16,7 +17,7 @@
         <controls:Card Grid.Column="0" CornerRadius="0" Padding="8,16">
             <DockPanel LastChildFill="False">
                 <StackPanel DockPanel.Dock="Top" Spacing="8" HorizontalAlignment="Center">
-                    <icons:MaterialIcon Kind="Puzzle" Width="30" Height="30" HorizontalAlignment="Center" Margin="0,4,0,12" />
+                    <Image Source="avares://UnityModManagerInstaller/Assets/logo-256.png" Width="40" Height="40" HorizontalAlignment="Center" Margin="0,4,0,12" />
 
                     <Button Name="NavInstallBtn" Click="OnNavInstallClick" Classes="flat" Width="72" Height="56" CornerRadius="16">
                         <StackPanel Spacing="2" HorizontalAlignment="Center">
