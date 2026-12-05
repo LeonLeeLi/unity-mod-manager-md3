@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build-linux:
-    name: Build Linux (AppImage, deb, rpm, tar.zst)
+    name: Build Linux (AppImage, deb, rpm, pkg.tar.zst)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -67,7 +67,7 @@ jobs:
           mkdir -p publish/linux-x64/Payload
           cp -f UnityModManager/bin/Release/net35/UnityModManager.dll publish/linux-x64/Payload/UnityModManager.dll
 
-      - name: Build AppImage, .deb, .rpm, and .tar.zst
+      - name: Build AppImage, .deb, .rpm, and .pkg.tar.zst
         run: |
           chmod +x packaging/linux/build-packages.sh
           APPIMAGETOOL=/tmp/appimagetool \

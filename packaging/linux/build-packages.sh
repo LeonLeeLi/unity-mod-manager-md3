@@ -31,15 +31,7 @@ Path(sys.argv[1]).write_bytes(base64.b64decode(
 PY
 fi
 
-echo "==> [1/4] Building tar.zst archive..."
-TAR_STAGE="$WORK_DIR/tar_stage/UnityModManager-MD3-${CLEAN_VER}-linux-x64"
-mkdir -p "$TAR_STAGE/Payload"
-install -m 0755 "$PUBLISH_DIR/UnityModManagerInstaller" "$TAR_STAGE/UnityModManagerInstaller"
-install -m 0644 "$PUBLISH_DIR/Payload/UnityModManager.dll" "$TAR_STAGE/Payload/UnityModManager.dll"
-tar -C "$WORK_DIR/tar_stage" -cf - "UnityModManager-MD3-${CLEAN_VER}-linux-x64" \
-  | zstd -19 -T0 -o "$OUT_DIR/UnityModManager-MD3-${CLEAN_VER}-linux-x64.tar.zst"
-
-echo "==> [2/4] Building .deb package..."
+echo "==> [1/4] Building .deb package..."
 DEB_ROOT="$WORK_DIR/deb_root"
 mkdir -p "$DEB_ROOT/DEBIAN" \
          "$DEB_ROOT/opt/unity-mod-manager-md3/Payload" \
@@ -68,7 +60,7 @@ Description: Unity Mod Manager (Material Design 3) Installer for Linux
 EOF
 dpkg-deb --build --root-owner-group "$DEB_ROOT" "$OUT_DIR/unity-mod-manager-md3_${DEB_VER}_amd64.deb"
 
-echo "==> [3/4] Building .rpm package..."
+echo "==> [2/4] Building .rpm package..."
 RPM_TOP="$WORK_DIR/rpmbuild"
 mkdir -p "$RPM_TOP"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 rpmbuild -bb "$SCRIPT_DIR/unity-mod-manager-md3.spec" \
@@ -79,7 +71,7 @@ rpmbuild -bb "$SCRIPT_DIR/unity-mod-manager-md3.spec" \
   --define "icon_png $ICON_PNG"
 cp -f "$RPM_TOP"/RPMS/x86_64/*.rpm "$OUT_DIR/unity-mod-manager-md3-${CLEAN_VER}-1.x86_64.rpm"
 
-echo "==> [4/5] Building AppImage..."
+echo "==> [3/4] Building AppImage..."
 APPDIR="$WORK_DIR/AppDir"
 mkdir -p "$APPDIR/usr/bin/Payload" \
          "$APPDIR/usr/share/applications" \
@@ -102,7 +94,7 @@ chmod +x "$APPDIR/AppRun"
 APPIMAGETOOL="${APPIMAGETOOL:-appimagetool}"
 ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" "$APPDIR" "$OUT_DIR/UnityModManager-MD3-${CLEAN_VER}-x86_64.AppImage"
 
-echo "==> [5/5] Building Arch Linux .pkg.tar.zst package..."
+echo "==> [4/4] Building Arch Linux .pkg.tar.zst package..."
 ARCH_ROOT="$WORK_DIR/arch_root"
 mkdir -p "$ARCH_ROOT/opt/unity-mod-manager-md3/Payload" \
          "$ARCH_ROOT/usr/bin" \
