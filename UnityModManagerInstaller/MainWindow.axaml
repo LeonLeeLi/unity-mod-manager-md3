@@ -1,0 +1,172 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Material.Styles.Controls;assembly=Material.Styles"
+        xmlns:icons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+        x:Class="UnityModManagerInstaller.MainWindow"
+        Title="Unity Mod Manager — Material Design 3 Installer"
+        Width="980"
+        Height="660"
+        MinWidth="820"
+        MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        DragDrop.AllowDrop="True">
+
+    <Grid ColumnDefinitions="88,*">
+        <!-- MD3 Navigation Rail -->
+        <controls:Card Grid.Column="0" CornerRadius="0" Padding="8,16">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Top" Spacing="8" HorizontalAlignment="Center">
+                    <icons:MaterialIcon Kind="Puzzle" Width="30" Height="30" HorizontalAlignment="Center" Margin="0,4,0,12" />
+
+                    <Button Name="NavInstallBtn" Click="OnNavInstallClick" Classes="flat" Width="72" Height="56" CornerRadius="16">
+                        <StackPanel Spacing="2" HorizontalAlignment="Center">
+                            <icons:MaterialIcon Kind="DownloadCircleOutline" Width="22" Height="22" HorizontalAlignment="Center" />
+                            <TextBlock Text="Install" FontSize="11" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Name="NavModsBtn" Click="OnNavModsClick" Classes="flat" Width="72" Height="56" CornerRadius="16">
+                        <StackPanel Spacing="2" HorizontalAlignment="Center">
+                            <icons:MaterialIcon Kind="ViewGridOutline" Width="22" Height="22" HorizontalAlignment="Center" />
+                            <TextBlock Text="Mods" FontSize="11" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Name="NavLogsBtn" Click="OnNavLogsClick" Classes="flat" Width="72" Height="56" CornerRadius="16">
+                        <StackPanel Spacing="2" HorizontalAlignment="Center">
+                            <icons:MaterialIcon Kind="ConsoleLine" Width="22" Height="22" HorizontalAlignment="Center" />
+                            <TextBlock Text="Logs" FontSize="11" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Bottom" Spacing="8" HorizontalAlignment="Center">
+                    <Button Name="ThemeToggleBtn" Click="OnToggleThemeClick" Classes="flat" Width="48" Height="48" CornerRadius="24" ToolTip.Tip="Toggle Dark / Light Theme">
+                        <icons:MaterialIcon Name="ThemeIcon" Kind="WeatherNight" Width="22" Height="22" />
+                    </Button>
+                    <Button Name="PaletteCycleBtn" Click="OnCyclePaletteClick" Classes="flat" Width="48" Height="48" CornerRadius="24" ToolTip.Tip="Cycle MD3 Accent Color">
+                        <icons:MaterialIcon Kind="PaletteOutline" Width="22" Height="22" />
+                    </Button>
+                </StackPanel>
+            </DockPanel>
+        </controls:Card>
+
+        <!-- Main Content Area -->
+        <Grid Grid.Column="1" RowDefinitions="Auto,*" Margin="24,20,24,20">
+            <!-- Header Bar -->
+            <DockPanel Grid.Row="0" Margin="0,0,0,16">
+                <StackPanel DockPanel.Dock="Left" Spacing="2">
+                    <TextBlock Name="PageTitleText" Text="Install Unity Mod Manager" FontSize="24" FontWeight="SemiBold" />
+                    <TextBlock Name="PageSubtitleText" Text="Native Linux &amp; Windows MD3 Installer" Opacity="0.7" FontSize="13" />
+                </StackPanel>
+                <Border DockPanel.Dock="Right" VerticalAlignment="Center" CornerRadius="12" Padding="12,5" Background="{DynamicResource MaterialPrimaryMidBrush}">
+                    <TextBlock Text="MD3 v0.33.4" Foreground="{DynamicResource MaterialPrimaryMidForegroundBrush}" FontSize="12" FontWeight="Medium" />
+                </Border>
+            </DockPanel>
+
+            <!-- PAGE 1: INSTALL -->
+            <ScrollViewer Grid.Row="1" Name="InstallPage" IsVisible="True">
+                <StackPanel Spacing="16">
+                    <controls:Card CornerRadius="16" Padding="20">
+                        <StackPanel Spacing="14">
+                            <TextBlock Text="Game Target" FontSize="16" FontWeight="SemiBold" />
+
+                            <Grid ColumnDefinitions="*,Auto">
+                                <ComboBox Name="GameComboBox" Grid.Column="0" HorizontalAlignment="Stretch" Margin="0,0,12,0" SelectionChanged="OnGameSelectionChanged" />
+                                <Button Grid.Column="1" Click="OnAutoDetectClick" Classes="outline" CornerRadius="20" Padding="16,8">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <icons:MaterialIcon Kind="Radar" Width="18" Height="18" />
+                                        <TextBlock Text="Auto-Detect" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBox Name="GameFolderBox" Grid.Column="0" Margin="0,0,12,0" Watermark="Select Unity game folder (containing *_Data/Managed)..." TextChanged="OnFolderTextChanged" />
+                                <Button Grid.Column="1" Click="OnBrowseFolderClick" Classes="outline" CornerRadius="20" Padding="16,8">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <icons:MaterialIcon Kind="FolderOpenOutline" Width="18" Height="18" />
+                                        <TextBlock Text="Browse" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+                    </controls:Card>
+
+                    <controls:Card CornerRadius="16" Padding="20">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Inspection Status" FontSize="16" FontWeight="SemiBold" />
+                            <TextBlock Name="StatusSummaryText" Text="Select a game folder to inspect." FontSize="14" />
+                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" Margin="0,4,0,0">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Managed Path:" Opacity="0.7" Margin="0,0,16,6" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Name="ManagedPathText" Text="-" TextWrapping="Wrap" Margin="0,0,0,6" />
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="UMM Version:" Opacity="0.7" Margin="0,0,16,6" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Name="InstalledVersionText" Text="Not installed" Margin="0,0,0,6" />
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Assembly Backup:" Opacity="0.7" Margin="0,0,16,0" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Name="BackupStatusText" Text="None" />
+                            </Grid>
+                        </StackPanel>
+                    </controls:Card>
+
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Button Name="InstallButton" Click="OnInstallClick" CornerRadius="20" Padding="24,10">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <icons:MaterialIcon Kind="Download" Width="18" Height="18" />
+                                <TextBlock Name="InstallButtonText" Text="Install UMM (MD3)" FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button Name="RestoreButton" Click="OnRestoreClick" Classes="outline" CornerRadius="20" Padding="20,10">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <icons:MaterialIcon Kind="Restore" Width="18" Height="18" />
+                                <TextBlock Text="Restore / Uninstall" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- PAGE 2: MODS -->
+            <Grid Grid.Row="1" Name="ModsPage" IsVisible="False" RowDefinitions="Auto,*">
+                <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0,0,0,14">
+                    <Button Click="OnInstallModZipClick" CornerRadius="20" Padding="18,8">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <icons:MaterialIcon Kind="ArchivePlusOutline" Width="18" Height="18" />
+                            <TextBlock Text="Install Mod (.zip)" />
+                        </StackPanel>
+                    </Button>
+                    <Button Click="OnRefreshModsClick" Classes="outline" CornerRadius="20" Padding="16,8">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <icons:MaterialIcon Kind="Refresh" Width="18" Height="18" />
+                            <TextBlock Text="Refresh" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="Tip: You can also drag and drop .zip mod archives onto this window." VerticalAlignment="Center" Opacity="0.65" Margin="8,0,0,0" />
+                </StackPanel>
+
+                <ScrollViewer Grid.Row="1">
+                    <StackPanel Name="ModsListPanel" Spacing="10" />
+                </ScrollViewer>
+            </Grid>
+
+            <!-- PAGE 3: LOGS -->
+            <Grid Grid.Row="1" Name="LogsPage" IsVisible="False" RowDefinitions="Auto,*">
+                <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" Margin="0,0,0,12">
+                    <Button Click="OnLoadGameLogClick" Classes="outline" CornerRadius="20" Padding="16,8">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <icons:MaterialIcon Kind="FileDocumentOutline" Width="18" Height="18" />
+                            <TextBlock Text="Load Game UMM Log.txt" />
+                        </StackPanel>
+                    </Button>
+                    <Button Click="OnClearLogClick" Classes="flat" CornerRadius="20" Padding="16,8" Content="Clear" />
+                </StackPanel>
+
+                <controls:Card Grid.Row="1" CornerRadius="16" Padding="14">
+                    <TextBox Name="LogTextBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="monospace" FontSize="12" VerticalAlignment="Stretch" />
+                </controls:Card>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

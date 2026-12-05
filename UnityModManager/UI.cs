@@ -54,6 +54,24 @@ namespace UnityModManagerNet
 
             private static GUIStyle tooltipBox = null;
 
+            private static GUIStyle md3Card = null;
+            private static GUIStyle md3CardNested = null;
+            private static GUIStyle md3LogSurface = null;
+            private static GUIStyle md3FilledButton = null;
+            private static GUIStyle md3TonalButton = null;
+            private static GUIStyle md3OutlinedButton = null;
+            private static GUIStyle md3TabActive = null;
+            private static GUIStyle md3TabNormal = null;
+            private static GUIStyle md3Chip = null;
+            private static GUIStyle md3ChipError = null;
+            private static GUIStyle md3Switch = null;
+            private static GUIStyle md3SearchField = null;
+            private static GUIStyle md3Subtitle = null;
+            private static GUIStyle md3SectionTitle = null;
+
+            private MD3Theme.ColorScheme mTheme;
+            private bool mThemeChanged = false;
+
             private bool mFirstLaunched = false;
             private bool mInit = false;
 
@@ -148,6 +166,7 @@ namespace UnityModManagerNet
             {
                 Logger.Log("Destroying when exit.");
                 SaveSettingsAndParams();
+                MD3Graphics.DisposeAll();
                 Logger.WriteBuffers();
             }
 
@@ -263,25 +282,20 @@ namespace UnityModManagerNet
             {
                 window = new GUIStyle();
                 window.name = "umm window";
-                window.normal.background = Textures.Window;
-                window.normal.background.wrapMode = TextureWrapMode.Repeat;
 
                 h1 = new GUIStyle();
                 h1.name = "umm h1";
-                h1.normal.textColor = Color.white;
                 h1.fontStyle = FontStyle.Bold;
-                h1.alignment = TextAnchor.MiddleCenter;
+                h1.alignment = TextAnchor.MiddleLeft;
                 h1.clipping = TextClipping.Overflow;
 
                 h2 = new GUIStyle();
                 h2.name = "umm h2";
-                h2.normal.textColor = new Color(0.6f, 0.91f, 1f);
                 h2.fontStyle = FontStyle.Bold;
                 h2.clipping = TextClipping.Overflow;
 
                 bold = new GUIStyle(GUI.skin.label);
                 bold.name = "umm bold";
-                bold.normal.textColor = Color.white;
                 bold.fontStyle = FontStyle.Bold;
                 bold.clipping = TextClipping.Overflow;
 
@@ -309,16 +323,297 @@ namespace UnityModManagerNet
 
                 tooltipBox = new GUIStyle();
                 tooltipBox.alignment = TextAnchor.MiddleCenter;
-                tooltipBox.normal.textColor = Color.white;
-                tooltipBox.normal.background = Textures.Tooltip;
-                tooltipBox.normal.background.SetPixels32(new Color32[4].Select(x => x = new Color32(30, 30, 30, 255)).ToArray());
-                tooltipBox.normal.background.Apply();
-                tooltipBox.hover = tooltipBox.normal;
-                tooltipBox.border.left = 2;
-                tooltipBox.border.right = 2;
-                tooltipBox.border.top = 2;
-                tooltipBox.border.bottom = 2;
                 tooltipBox.richText = true;
+
+                md3Card = new GUIStyle();
+                md3CardNested = new GUIStyle();
+                md3LogSurface = new GUIStyle();
+                md3FilledButton = new GUIStyle();
+                md3TonalButton = new GUIStyle();
+                md3OutlinedButton = new GUIStyle();
+                md3TabActive = new GUIStyle();
+                md3TabNormal = new GUIStyle();
+                md3Chip = new GUIStyle();
+                md3ChipError = new GUIStyle();
+                md3Switch = new GUIStyle();
+                md3SearchField = new GUIStyle(GUI.skin.textField);
+                md3Subtitle = new GUIStyle(GUI.skin.label);
+                md3SectionTitle = new GUIStyle(GUI.skin.label);
+            }
+
+            private void ApplyMD3Theme(int scaledFontSize, bool usingBuiltinFont)
+            {
+                mTheme = MD3Theme.GetScheme(Params.UITheme, Params.UIColorScheme);
+                MD3Graphics.Rebuild(mTheme);
+
+                var s = mTheme;
+                var styleFontSize = usingBuiltinFont ? scaledFontSize : 0;
+
+                // Base GUI.skin styles (inherited by third-party mods' OnGUI)
+                GUI.skin.label.normal.textColor = s.OnSurface;
+                GUI.skin.label.hover.textColor = s.OnSurface;
+                GUI.skin.label.fontSize = styleFontSize;
+                GUI.skin.label.richText = true;
+
+                GUI.skin.box.normal.background = MD3Graphics.CardBg;
+                GUI.skin.box.normal.textColor = s.OnSurface;
+                GUI.skin.box.border = new RectOffset(14, 14, 14, 14);
+                GUI.skin.box.padding = RectOffset(Scale(10), Scale(8));
+                GUI.skin.box.margin = RectOffset(Scale(2), Scale(4));
+                GUI.skin.box.fontSize = styleFontSize;
+
+                GUI.skin.button.normal.background = MD3Graphics.TonalBtnNormal;
+                GUI.skin.button.hover.background = MD3Graphics.TonalBtnHover;
+                GUI.skin.button.active.background = MD3Graphics.TonalBtnActive;
+                GUI.skin.button.onNormal.background = MD3Graphics.FilledBtnNormal;
+                GUI.skin.button.onHover.background = MD3Graphics.FilledBtnHover;
+                GUI.skin.button.onActive.background = MD3Graphics.FilledBtnActive;
+                GUI.skin.button.normal.textColor = s.OnSecondaryContainer;
+                GUI.skin.button.hover.textColor = s.OnSecondaryContainer;
+                GUI.skin.button.active.textColor = s.OnSecondaryContainer;
+                GUI.skin.button.onNormal.textColor = s.OnPrimary;
+                GUI.skin.button.onHover.textColor = s.OnPrimary;
+                GUI.skin.button.onActive.textColor = s.OnPrimary;
+                GUI.skin.button.border = new RectOffset(16, 16, 16, 16);
+                GUI.skin.button.padding = RectOffset(Scale(14), Scale(5));
+                GUI.skin.button.alignment = TextAnchor.MiddleCenter;
+                GUI.skin.button.fontSize = styleFontSize;
+
+                GUI.skin.toggle.normal.textColor = s.OnSurface;
+                GUI.skin.toggle.hover.textColor = s.Primary;
+                GUI.skin.toggle.active.textColor = s.Primary;
+                GUI.skin.toggle.onNormal.textColor = s.Primary;
+                GUI.skin.toggle.onHover.textColor = s.Primary;
+                GUI.skin.toggle.onActive.textColor = s.Primary;
+                GUI.skin.toggle.fontSize = styleFontSize;
+
+                GUI.skin.textField.normal.background = MD3Graphics.TextFieldNormal;
+                GUI.skin.textField.hover.background = MD3Graphics.TextFieldNormal;
+                GUI.skin.textField.focused.background = MD3Graphics.TextFieldFocused;
+                GUI.skin.textField.active.background = MD3Graphics.TextFieldFocused;
+                GUI.skin.textField.normal.textColor = s.OnSurface;
+                GUI.skin.textField.hover.textColor = s.OnSurface;
+                GUI.skin.textField.focused.textColor = s.OnSurface;
+                GUI.skin.textField.active.textColor = s.OnSurface;
+                GUI.skin.textField.border = new RectOffset(10, 10, 10, 10);
+                GUI.skin.textField.padding = RectOffset(Scale(10), Scale(5));
+                GUI.skin.textField.fontSize = styleFontSize;
+
+                GUI.skin.textArea.normal.background = MD3Graphics.TextFieldNormal;
+                GUI.skin.textArea.focused.background = MD3Graphics.TextFieldFocused;
+                GUI.skin.textArea.normal.textColor = s.OnSurface;
+                GUI.skin.textArea.focused.textColor = s.OnSurface;
+                GUI.skin.textArea.border = new RectOffset(10, 10, 10, 10);
+                GUI.skin.textArea.padding = RectOffset(Scale(10), Scale(6));
+                GUI.skin.textArea.fontSize = styleFontSize;
+
+                GUI.skin.horizontalSlider.normal.background = MD3Graphics.SliderTrack;
+                GUI.skin.horizontalSlider.border = new RectOffset(6, 6, 4, 4);
+                GUI.skin.horizontalSlider.fixedHeight = Scale(8);
+                GUI.skin.horizontalSlider.padding = new RectOffset(0, 0, 0, 0);
+                GUI.skin.horizontalSlider.margin = RectOffset(Scale(6), Scale(8));
+
+                GUI.skin.horizontalSliderThumb.normal.background = MD3Graphics.SliderThumbNormal;
+                GUI.skin.horizontalSliderThumb.hover.background = MD3Graphics.SliderThumbHover;
+                GUI.skin.horizontalSliderThumb.active.background = MD3Graphics.SliderThumbHover;
+                GUI.skin.horizontalSliderThumb.border = new RectOffset(0, 0, 0, 0);
+                GUI.skin.horizontalSliderThumb.fixedWidth = Scale(16);
+                GUI.skin.horizontalSliderThumb.fixedHeight = Scale(16);
+                GUI.skin.horizontalSliderThumb.padding = new RectOffset(0, 0, 0, 0);
+                GUI.skin.horizontalSliderThumb.margin = new RectOffset(0, 0, -Scale(4), 0);
+
+                GUI.skin.verticalScrollbar.normal.background = MD3Graphics.ScrollbarTrack;
+                GUI.skin.verticalScrollbar.border = new RectOffset(6, 6, 6, 6);
+                GUI.skin.verticalScrollbar.fixedWidth = Scale(10);
+                GUI.skin.verticalScrollbarThumb.normal.background = MD3Graphics.ScrollbarThumbNormal;
+                GUI.skin.verticalScrollbarThumb.hover.background = MD3Graphics.ScrollbarThumbHover;
+                GUI.skin.verticalScrollbarThumb.active.background = MD3Graphics.ScrollbarThumbHover;
+                GUI.skin.verticalScrollbarThumb.border = new RectOffset(5, 5, 5, 5);
+                GUI.skin.verticalScrollbarThumb.fixedWidth = Scale(10);
+
+                GUI.skin.horizontalScrollbar.normal.background = MD3Graphics.ScrollbarTrack;
+                GUI.skin.horizontalScrollbar.border = new RectOffset(6, 6, 6, 6);
+                GUI.skin.horizontalScrollbar.fixedHeight = Scale(10);
+                GUI.skin.horizontalScrollbarThumb.normal.background = MD3Graphics.ScrollbarThumbNormal;
+                GUI.skin.horizontalScrollbarThumb.hover.background = MD3Graphics.ScrollbarThumbHover;
+                GUI.skin.horizontalScrollbarThumb.active.background = MD3Graphics.ScrollbarThumbHover;
+                GUI.skin.horizontalScrollbarThumb.border = new RectOffset(5, 5, 5, 5);
+                GUI.skin.horizontalScrollbarThumb.fixedHeight = Scale(10);
+
+                // UMM Window & Typography
+                window.normal.background = MD3Graphics.WindowBg;
+                window.onNormal.background = MD3Graphics.WindowBg;
+                window.border = new RectOffset(18, 18, 18, 18);
+                window.padding = RectOffset(Scale(16), Scale(14));
+
+                h1.normal.textColor = s.OnSurface;
+                h1.fontSize = Scale(18);
+                h1.margin = RectOffset(0, Scale(2));
+
+                h2.normal.textColor = s.Primary;
+                h2.fontSize = Scale(13);
+                h2.margin = RectOffset(0, Scale(4));
+
+                bold.normal.textColor = s.OnSurface;
+                bold.fontSize = styleFontSize;
+
+                md3Subtitle.normal.textColor = s.OnSurfaceVariant;
+                md3Subtitle.fontSize = Scale(11);
+                md3Subtitle.alignment = TextAnchor.MiddleLeft;
+
+                md3SectionTitle.normal.textColor = s.Primary;
+                md3SectionTitle.fontStyle = FontStyle.Bold;
+                md3SectionTitle.fontSize = Scale(13);
+                md3SectionTitle.margin = new RectOffset(0, 0, 0, Scale(6));
+
+                // MD3 Cards & Surfaces
+                md3Card.normal.background = MD3Graphics.CardBg;
+                md3Card.border = new RectOffset(14, 14, 14, 14);
+                md3Card.padding = RectOffset(Scale(14), Scale(10));
+                md3Card.margin = new RectOffset(Scale(2), Scale(2), Scale(4), Scale(4));
+
+                md3CardNested.normal.background = MD3Graphics.CardNestedBg;
+                md3CardNested.border = new RectOffset(12, 12, 12, 12);
+                md3CardNested.padding = RectOffset(Scale(12), Scale(10));
+                md3CardNested.margin = new RectOffset(0, 0, Scale(8), Scale(2));
+
+                md3LogSurface.normal.background = MD3Graphics.LogSurfaceBg;
+                md3LogSurface.border = new RectOffset(12, 12, 12, 12);
+                md3LogSurface.padding = RectOffset(Scale(12), Scale(10));
+                md3LogSurface.margin = RectOffset(Scale(2), Scale(4));
+
+                // MD3 Buttons
+                md3FilledButton.normal.background = MD3Graphics.FilledBtnNormal;
+                md3FilledButton.hover.background = MD3Graphics.FilledBtnHover;
+                md3FilledButton.active.background = MD3Graphics.FilledBtnActive;
+                md3FilledButton.normal.textColor = s.OnPrimary;
+                md3FilledButton.hover.textColor = s.OnPrimary;
+                md3FilledButton.active.textColor = s.OnPrimary;
+                md3FilledButton.border = new RectOffset(16, 16, 16, 16);
+                md3FilledButton.padding = RectOffset(Scale(20), Scale(7));
+                md3FilledButton.margin = RectOffset(Scale(4), Scale(2));
+                md3FilledButton.alignment = TextAnchor.MiddleCenter;
+                md3FilledButton.fontStyle = FontStyle.Bold;
+                md3FilledButton.fontSize = Scale(13);
+
+                md3TonalButton.normal.background = MD3Graphics.TonalBtnNormal;
+                md3TonalButton.hover.background = MD3Graphics.TonalBtnHover;
+                md3TonalButton.active.background = MD3Graphics.TonalBtnActive;
+                md3TonalButton.normal.textColor = s.OnSecondaryContainer;
+                md3TonalButton.hover.textColor = s.OnSecondaryContainer;
+                md3TonalButton.active.textColor = s.OnSecondaryContainer;
+                md3TonalButton.border = new RectOffset(16, 16, 16, 16);
+                md3TonalButton.padding = RectOffset(Scale(16), Scale(7));
+                md3TonalButton.margin = RectOffset(Scale(4), Scale(2));
+                md3TonalButton.alignment = TextAnchor.MiddleCenter;
+                md3TonalButton.fontSize = Scale(13);
+
+                md3OutlinedButton.normal.background = MD3Graphics.OutlinedBtnNormal;
+                md3OutlinedButton.hover.background = MD3Graphics.OutlinedBtnHover;
+                md3OutlinedButton.active.background = MD3Graphics.OutlinedBtnActive;
+                md3OutlinedButton.normal.textColor = s.Primary;
+                md3OutlinedButton.hover.textColor = s.Primary;
+                md3OutlinedButton.active.textColor = s.Primary;
+                md3OutlinedButton.border = new RectOffset(16, 16, 16, 16);
+                md3OutlinedButton.padding = RectOffset(Scale(16), Scale(7));
+                md3OutlinedButton.margin = RectOffset(Scale(4), Scale(2));
+                md3OutlinedButton.alignment = TextAnchor.MiddleCenter;
+                md3OutlinedButton.fontSize = Scale(13);
+
+                // Keep public `button` style aligned with MD3 Tonal Button for backward compatibility
+                button.normal.background = MD3Graphics.TonalBtnNormal;
+                button.hover.background = MD3Graphics.TonalBtnHover;
+                button.active.background = MD3Graphics.TonalBtnActive;
+                button.onNormal.background = MD3Graphics.FilledBtnNormal;
+                button.onHover.background = MD3Graphics.FilledBtnHover;
+                button.onActive.background = MD3Graphics.FilledBtnActive;
+                button.normal.textColor = s.OnSecondaryContainer;
+                button.hover.textColor = s.OnSecondaryContainer;
+                button.active.textColor = s.OnSecondaryContainer;
+                button.onNormal.textColor = s.OnPrimary;
+                button.onHover.textColor = s.OnPrimary;
+                button.onActive.textColor = s.OnPrimary;
+                button.border = new RectOffset(16, 16, 16, 16);
+                button.fontSize = Scale(13);
+                button.padding = RectOffset(Scale(18), Scale(6));
+                button.margin = RectOffset(Scale(4), Scale(2));
+                button.alignment = TextAnchor.MiddleCenter;
+
+                // MD3 Navigation Tabs
+                md3TabActive.normal.background = MD3Graphics.TabActiveBg;
+                md3TabActive.hover.background = MD3Graphics.TonalBtnHover;
+                md3TabActive.active.background = MD3Graphics.TonalBtnActive;
+                md3TabActive.normal.textColor = s.OnSecondaryContainer;
+                md3TabActive.hover.textColor = s.OnSecondaryContainer;
+                md3TabActive.active.textColor = s.OnSecondaryContainer;
+                md3TabActive.border = new RectOffset(16, 16, 16, 16);
+                md3TabActive.padding = RectOffset(Scale(18), Scale(7));
+                md3TabActive.margin = RectOffset(Scale(3), Scale(2));
+                md3TabActive.alignment = TextAnchor.MiddleCenter;
+                md3TabActive.fontStyle = FontStyle.Bold;
+                md3TabActive.fontSize = Scale(13);
+
+                md3TabNormal.normal.background = MD3Graphics.TabNormalBg;
+                md3TabNormal.hover.background = MD3Graphics.TabHoverBg;
+                md3TabNormal.active.background = MD3Graphics.TabActiveBg;
+                md3TabNormal.normal.textColor = s.OnSurfaceVariant;
+                md3TabNormal.hover.textColor = s.OnSurface;
+                md3TabNormal.active.textColor = s.OnSecondaryContainer;
+                md3TabNormal.border = new RectOffset(16, 16, 16, 16);
+                md3TabNormal.padding = RectOffset(Scale(18), Scale(7));
+                md3TabNormal.margin = RectOffset(Scale(3), Scale(2));
+                md3TabNormal.alignment = TextAnchor.MiddleCenter;
+                md3TabNormal.fontSize = Scale(13);
+
+                // MD3 Chips
+                md3Chip.normal.background = MD3Graphics.ChipBg;
+                md3Chip.normal.textColor = s.OnSurfaceVariant;
+                md3Chip.border = new RectOffset(10, 10, 10, 10);
+                md3Chip.padding = RectOffset(Scale(8), Scale(2));
+                md3Chip.margin = RectOffset(Scale(4), Scale(2));
+                md3Chip.alignment = TextAnchor.MiddleCenter;
+                md3Chip.fontSize = Scale(11);
+
+                md3ChipError.normal.background = MD3Graphics.ChipErrorBg;
+                md3ChipError.normal.textColor = s.OnErrorContainer;
+                md3ChipError.border = new RectOffset(10, 10, 10, 10);
+                md3ChipError.padding = RectOffset(Scale(8), Scale(2));
+                md3ChipError.margin = RectOffset(Scale(4), Scale(2));
+                md3ChipError.alignment = TextAnchor.MiddleCenter;
+                md3ChipError.fontStyle = FontStyle.Bold;
+                md3ChipError.fontSize = Scale(11);
+
+                // MD3 Switch
+                md3Switch.normal.background = MD3Graphics.SwitchOffNormal;
+                md3Switch.hover.background = MD3Graphics.SwitchOffHover;
+                md3Switch.active.background = MD3Graphics.SwitchOffHover;
+                md3Switch.onNormal.background = MD3Graphics.SwitchOnNormal;
+                md3Switch.onHover.background = MD3Graphics.SwitchOnHover;
+                md3Switch.onActive.background = MD3Graphics.SwitchOnHover;
+                md3Switch.fixedWidth = Scale(42);
+                md3Switch.fixedHeight = Scale(24);
+                md3Switch.margin = RectOffset(Scale(4), Scale(2));
+
+                // MD3 Search Field
+                md3SearchField.normal.background = MD3Graphics.TextFieldNormal;
+                md3SearchField.hover.background = MD3Graphics.TextFieldNormal;
+                md3SearchField.focused.background = MD3Graphics.TextFieldFocused;
+                md3SearchField.active.background = MD3Graphics.TextFieldFocused;
+                md3SearchField.normal.textColor = s.OnSurface;
+                md3SearchField.focused.textColor = s.OnSurface;
+                md3SearchField.border = new RectOffset(10, 10, 10, 10);
+                md3SearchField.padding = RectOffset(Scale(10), Scale(5));
+                md3SearchField.alignment = TextAnchor.MiddleLeft;
+                md3SearchField.fontSize = Scale(12);
+
+                // MD3 Tooltip
+                tooltipBox.normal.background = MD3Graphics.TooltipBg;
+                tooltipBox.hover.background = MD3Graphics.TooltipBg;
+                tooltipBox.normal.textColor = s.InverseOnSurface;
+                tooltipBox.hover.textColor = s.InverseOnSurface;
+                tooltipBox.border = new RectOffset(8, 8, 8, 8);
+                tooltipBox.padding = RectOffset(Scale(10), Scale(5));
+                tooltipBox.fontSize = Scale(12);
             }
 
             private string FindPreferredOSFont(string[] osFonts)
@@ -440,47 +735,19 @@ namespace UnityModManagerNet
                 if (resolvedFont != null)
                     GUI.skin.font = resolvedFont;
 
-                var styleFontSize = usingBuiltinFont ? scaledFontSize : 0;
-                GUI.skin.label.fontSize = styleFontSize;
-                GUI.skin.button.fontSize = styleFontSize;
-                GUI.skin.toggle.fontSize = styleFontSize;
-                GUI.skin.textField.fontSize = styleFontSize;
-                GUI.skin.textArea.fontSize = styleFontSize;
-                GUI.skin.box.fontSize = styleFontSize;
-                bold.fontSize = styleFontSize;
+                ApplyMD3Theme(scaledFontSize, usingBuiltinFont);
 
                 GUI.skin.label.clipping = TextClipping.Overflow;
-                GUI.skin.button.padding = new RectOffset(Scale(10), Scale(10), Scale(3), Scale(3));
-                //GUI.skin.button.margin = RectOffset(Scale(4), Scale(2));
-
-                GUI.skin.horizontalSlider.fixedHeight = Scale(12);
-                GUI.skin.horizontalSlider.border = RectOffset(3, 0);
-                GUI.skin.horizontalSlider.padding = RectOffset(Scale(-1), 0);
-                GUI.skin.horizontalSlider.margin = RectOffset(Scale(4), Scale(8));
-
-                GUI.skin.horizontalSliderThumb.fixedHeight = Scale(12);
-                GUI.skin.horizontalSliderThumb.border = RectOffset(4, 0);
-                GUI.skin.horizontalSliderThumb.padding = RectOffset(Scale(7), 0);
-                GUI.skin.horizontalSliderThumb.margin = RectOffset(0);
-
                 GUI.skin.toggle.margin.left = Scale(10);
 
-                window.padding = RectOffset(Scale(5));
-                h1.fontSize = Scale(16);
-                h1.margin = RectOffset(0, Scale(5));
-                h2.fontSize = Scale(13);
-                h2.margin = RectOffset(0, Scale(3));
-                button.fontSize = Scale(13);
-                button.padding = RectOffset(Scale(30), Scale(5));
-
-                int iconHeight = 28;
-                settings.fixedWidth = Scale(24);
+                int iconHeight = 26;
+                settings.fixedWidth = Scale(22);
                 settings.fixedHeight = Scale(iconHeight);
-                status.fixedWidth = Scale(12);
+                status.fixedWidth = Scale(14);
                 status.fixedHeight = Scale(iconHeight);
-                www.fixedWidth = Scale(24);
+                www.fixedWidth = Scale(22);
                 www.fixedHeight = Scale(iconHeight);
-                updates.fixedWidth = Scale(26);
+                updates.fixedWidth = Scale(24);
                 updates.fixedHeight = Scale(iconHeight);
                 question.fixedWidth = Scale(10);
                 question.fixedHeight = Scale(11);
@@ -544,9 +811,10 @@ namespace UnityModManagerNet
                         mCurrentResolution = Screen.currentResolution;
                         CalculateWindowPos();
                     }
-                    if (mUIScaleChanged)
+                    if (mUIScaleChanged || mThemeChanged)
                     {
                         mUIScaleChanged = false;
+                        mThemeChanged = false;
                         ScaleGUI();
                     }
                     var backgroundColor = GUI.backgroundColor;
@@ -695,33 +963,51 @@ namespace UnityModManagerNet
 
                 if (KeyBinding.Ctrl())
                     GUI.DragWindow(new Rect(0, 0, 10000, 10000));
-                GUI.DragWindow(new Rect(0, 0, 10000, 20));
+                GUI.DragWindow(new Rect(0, 0, 10000, Scale(36)));
 
                 UnityAction buttons = () => { };
 
-                GUILayout.Label("Mod Manager " + version, h1);
-
-                GUILayout.Space(3);
+                // MD3 Top App Bar
                 GUILayout.BeginHorizontal();
-                int tab = tabId;
-                tab = GUILayout.Toolbar(tab, tabs, button, GUILayout.ExpandWidth(false));
-                if (tab != tabId)
+                GUILayout.Label("Unity Mod Manager", h1, GUILayout.ExpandWidth(false));
+                GUILayout.Space(Scale(6));
+                GUILayout.Label("v" + version, md3Chip, GUILayout.ExpandWidth(false));
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button("✕", md3OutlinedButton, GUILayout.Width(Scale(34)), GUILayout.Height(Scale(28))))
                 {
-                    tabId = tab;
+                    ToggleWindow();
+                }
+                GUILayout.EndHorizontal();
+
+                GUILayout.Space(Scale(8));
+
+                // MD3 Navigation Tabs + Search Bar
+                GUILayout.BeginHorizontal();
+                for (int i = 0; i < tabs.Length; i++)
+                {
+                    var tabStyle = (i == tabId) ? md3TabActive : md3TabNormal;
+                    if (GUILayout.Button(tabs[i], tabStyle, GUILayout.ExpandWidth(false)))
+                    {
+                        tabId = i;
+                    }
                 }
                 GUILayout.FlexibleSpace();
                 if (tabId == 0)
                 {
-                    GUILayout.Label("Filter:");
-                    mModFilter = GUILayout.TextField(mModFilter, GUILayout.Width(Scale(150)), GUILayout.Height(Scale(20)));
-                    if (GUILayout.Button("X", button, GUILayout.Width(Scale(20)), GUILayout.Height(Scale(20))))
+                    GUILayout.Label("Search", md3Subtitle, GUILayout.ExpandWidth(false));
+                    GUILayout.Space(Scale(6));
+                    mModFilter = GUILayout.TextField(mModFilter, md3SearchField, GUILayout.Width(Scale(180)), GUILayout.Height(Scale(26)));
+                    if (!string.IsNullOrEmpty(mModFilter))
                     {
-                        mModFilter = "";
+                        if (GUILayout.Button("✕", md3TonalButton, GUILayout.Width(Scale(28)), GUILayout.Height(Scale(26))))
+                        {
+                            mModFilter = "";
+                        }
                     }
                 }
                 GUILayout.EndHorizontal();
 
-                GUILayout.Space(5);
+                GUILayout.Space(Scale(8));
 
                 if (mScrollPosition.Length != tabs.Length)
                     mScrollPosition = new Vector2[tabs.Length];
@@ -729,19 +1015,24 @@ namespace UnityModManagerNet
                 DrawTab(tabId, ref buttons);
 
                 GUILayout.FlexibleSpace();
-                GUILayout.Space(5);
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button("Close", button, GUILayout.ExpandWidth(false)))
-                {
-                    ToggleWindow();
-                }
+                GUILayout.Space(Scale(8));
 
-                if (GUILayout.Button("Save", button, GUILayout.ExpandWidth(false)))
+                // MD3 Bottom Action Bar
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Save", md3FilledButton, GUILayout.ExpandWidth(false)))
                 {
                     SaveSettingsAndParams();
                 }
 
+                if (GUILayout.Button("Close", md3OutlinedButton, GUILayout.ExpandWidth(false)))
+                {
+                    ToggleWindow();
+                }
+
+                GUILayout.Space(Scale(6));
                 buttons();
+                GUILayout.FlexibleSpace();
+                GUILayout.Label("Ctrl + Drag to move", md3Subtitle, GUILayout.ExpandWidth(false));
                 GUILayout.EndHorizontal();
 
                 if (mTooltip != null && Event.current.type == EventType.Repaint)
@@ -784,17 +1075,7 @@ namespace UnityModManagerNet
                                     ? GUILayout.Width(x.width / expandWidth * (mWindowSize.x - 60 + expandWidth - amountWidth))
                                     : GUILayout.Width(x.width)).ToArray();
 
-                            GUILayout.BeginVertical("box");
-
-                            GUILayout.BeginHorizontal("box");
-                            for (int i = 0; i < mColumns.Count; i++)
-                            {
-                                if (mColumns[i].skip)
-                                    continue;
-                                GUILayout.Label(mColumns[i].name, colWidth[i]);
-                            }
-                            
-                            GUILayout.EndHorizontal();
+                            GUILayout.BeginVertical();
 
                             for (int i = 0, c = mods.Count; i < c; i++)
                             {
@@ -806,13 +1087,24 @@ namespace UnityModManagerNet
                                     }
                                 }
                                 int col = -1;
-                                GUILayout.BeginVertical("box");
+                                GUILayout.BeginVertical(md3Card);
                                 GUILayout.BeginHorizontal();
 
+                                // Status dot
+                                Texture2D statusDot;
+                                if (mods[i].Active)
+                                    statusDot = mods[i].Enabled ? MD3Graphics.StatusActiveDot : MD3Graphics.StatusRestartDot;
+                                else
+                                    statusDot = !mods[i].Enabled ? MD3Graphics.StatusInactiveDot : MD3Graphics.StatusRestartDot;
+
+                                GUILayout.Box(statusDot, status, GUILayout.Width(Scale(16)), GUILayout.Height(Scale(24)));
+                                GUILayout.Space(Scale(6));
+
+                                // Mod title + action icons
                                 GUILayout.BeginHorizontal(colWidth[++col]);
                                 if (mods[i].OnGUI != null || mods[i].CanReload)
                                 {
-                                    if (GUILayout.Button(mods[i].Info.DisplayName, GUI.skin.label, GUILayout.ExpandWidth(true)))
+                                    if (GUILayout.Button(mods[i].Info.DisplayName, bold, GUILayout.ExpandWidth(true)))
                                     {
                                         ShowModSettings = (ShowModSettings == i) ? -1 : i;
                                     }
@@ -824,12 +1116,12 @@ namespace UnityModManagerNet
                                 }
                                 else
                                 {
-                                    GUILayout.Label(mods[i].Info.DisplayName);
+                                    GUILayout.Label(mods[i].Info.DisplayName, bold);
                                 }
 
                                 if (!string.IsNullOrEmpty(mods[i].Info.HomePage))
                                 {
-                                    GUILayout.Space(10);
+                                    GUILayout.Space(Scale(8));
                                     if (GUILayout.Button(Textures.WWW, www))
                                     {
                                         Application.OpenURL(mods[i].Info.HomePage);
@@ -838,31 +1130,26 @@ namespace UnityModManagerNet
 
                                 if (mods[i].NewestVersion != null)
                                 {
-                                    GUILayout.Space(10);
+                                    GUILayout.Space(Scale(8));
                                     GUILayout.Box(Textures.Updates, updates);
                                 }
 
-                                GUILayout.Space(20);
-
+                                GUILayout.Space(Scale(10));
                                 GUILayout.EndHorizontal();
 
+                                // Version chip
                                 GUILayout.BeginHorizontal(colWidth[++col]);
-                                GUILayout.Label(mods[i].Info.Version, GUILayout.ExpandWidth(false));
-                                //                            if (string.IsNullOrEmpty(mods[i].Info.Repository))
-                                //                            {
-                                //                                GUI.color = new Color32(255, 81, 83, 255);
-                                //                                GUILayout.Label("*");
-                                //                                GUI.color = Color.white;
-                                //                            }
+                                GUILayout.Label("v" + mods[i].Info.Version, md3Chip, GUILayout.ExpandWidth(false));
                                 GUILayout.EndHorizontal();
 
+                                // Requirements / status badges
                                 if (mods[i].ManagerVersion > GetVersion())
                                 {
-                                    GUILayout.Label("<color=\"#CD5C5C\">Manager-" + mods[i].Info.ManagerVersion + "</color>", colWidth[++col]);
+                                    GUILayout.Label($"<color=\"{mTheme.ErrorHex}\">Manager-{mods[i].Info.ManagerVersion}</color>", colWidth[++col]);
                                 }
                                 else if (gameVersion != VER_0 && mods[i].GameVersion > gameVersion)
                                 {
-                                    GUILayout.Label("<color=\"#CD5C5C\">Game-" + mods[i].Info.GameVersion + "</color>", colWidth[++col]);
+                                    GUILayout.Label($"<color=\"{mTheme.ErrorHex}\">Game-{mods[i].Info.GameVersion}</color>", colWidth[++col]);
                                 }
                                 else if (mods[i].Requirements.Count > 0)
                                 {
@@ -878,27 +1165,28 @@ namespace UnityModManagerNet
                                         var ver = item.Value;
                                         var foundMod = FindMod(id);
                                         mJoinList.Add(
-                                            foundMod == null ? "<color=\"#CD5C5C\">" + id + " (Missing)</color> " : 
-                                            !foundMod.Active ? "<color=\"#CD5C5C\">" + id + " (Inactive)</color> " : 
-                                            (ver != null && ver > foundMod.Version) ? "<color=\"#CD5C5C\">" + id + " (Outdated)</color> " : 
+                                            foundMod == null ? $"<color=\"{mTheme.ErrorHex}\">{id} (Missing)</color>" :
+                                            !foundMod.Active ? $"<color=\"{mTheme.ErrorHex}\">{id} (Inactive)</color>" :
+                                            (ver != null && ver > foundMod.Version) ? $"<color=\"{mTheme.ErrorHex}\">{id} (Outdated)</color>" :
                                             id);
                                     }
-                                    GUILayout.Label(string.Join(", ", mJoinList.ToArray()));
+                                    GUILayout.Label(string.Join(", ", mJoinList.ToArray()), md3Subtitle);
                                     GUILayout.EndHorizontal();
                                 }
                                 else if (!string.IsNullOrEmpty(mods[i].CustomRequirements))
                                 {
-                                    GUILayout.Label(mods[i].CustomRequirements, colWidth[++col]);
+                                    GUILayout.Label(mods[i].CustomRequirements, md3Subtitle, colWidth[++col]);
                                 }
                                 else
                                 {
-                                    GUILayout.Label("-", colWidth[++col]);
+                                    GUILayout.Label("-", md3Subtitle, colWidth[++col]);
                                 }
 
+                                // MD3 Switch toggle
                                 if (!forbidDisableMods)
                                 {
                                     var action = mods[i].Enabled;
-                                    action = GUILayout.Toggle(action, "", colWidth[++col]);
+                                    action = GUILayout.Toggle(action, "", md3Switch);
                                     if (action != mods[i].Enabled)
                                     {
                                         mods[i].Enabled = action;
@@ -907,47 +1195,40 @@ namespace UnityModManagerNet
                                         else if (action && !mods[i].Loaded)
                                             mods[i].Active = action;
                                     }
+                                    ++col;
                                 }
                                 else
                                 {
                                     GUILayout.Label("", colWidth[++col]);
                                 }
 
-                                if (mods[i].Active)
-                                {
-                                    GUILayout.Box(mods[i].Enabled ? Textures.StatusActive : Textures.StatusNeedRestart, status);
-                                }
-                                else
-                                {
-                                    GUILayout.Box(!mods[i].Enabled ? Textures.StatusInactive : Textures.StatusNeedRestart, status);
-                                }
                                 if (mods[i].ErrorOnLoading)
-                                    GUILayout.Label("!!!");
+                                {
+                                    GUILayout.Space(Scale(4));
+                                    GUILayout.Label("ERR", md3ChipError, GUILayout.ExpandWidth(false));
+                                }
 
                                 GUILayout.EndHorizontal();
 
                                 if (ShowModSettings == i)
                                 {
+                                    GUILayout.BeginVertical(md3CardNested);
                                     if (mods[i].CanReload)
                                     {
-                                        GUILayout.Label("Debug", h2);
-                                        if (GUILayout.Button("Reload", button, GUILayout.ExpandWidth(false)))
+                                        GUILayout.Label("Debug", md3SectionTitle);
+                                        if (GUILayout.Button("Reload", md3TonalButton, GUILayout.ExpandWidth(false)))
                                         {
                                             mods[i].Reload();
                                         }
-                                        GUILayout.Space(5);
+                                        GUILayout.Space(Scale(6));
                                     }
                                     if (mods[i].Active && mods[i].OnGUI != null)
                                     {
-                                        GUILayout.Label("Options", h2);
+                                        GUILayout.Label("Options", md3SectionTitle);
                                         try
                                         {
                                             mods[i].OnGUI(mods[i]);
                                         }
-                                        //catch (ExitGUIException e)
-                                        //{
-                                        //    throw e;
-                                        //}
                                         catch (Exception e)
                                         {
                                             mods[i].Logger.LogException("OnGUI", e);
@@ -955,6 +1236,7 @@ namespace UnityModManagerNet
                                             GUIUtility.ExitGUI();
                                         }
                                     }
+                                    GUILayout.EndVertical();
                                 }
 
                                 GUILayout.EndVertical();
@@ -964,47 +1246,26 @@ namespace UnityModManagerNet
 
                             GUILayout.EndScrollView();
 
-                            GUILayout.Space(10);
+                            GUILayout.Space(Scale(6));
 
                             GUILayout.BeginHorizontal();
-                            GUILayout.Space(10);
-                            GUILayout.Box(Textures.SettingsNormal, settings);
-                            GUILayout.Space(3);
-                            GUILayout.Label("Options", GUILayout.ExpandWidth(false));
-                            GUILayout.Space(15);
-                            GUILayout.Box(Textures.WWW, www);
-                            GUILayout.Space(3);
-                            GUILayout.Label("Home page", GUILayout.ExpandWidth(false));
-                            GUILayout.Space(15);
-                            GUILayout.Box(Textures.Updates, updates);
-                            GUILayout.Space(3);
-                            GUILayout.Label("Available update", GUILayout.ExpandWidth(false));
-                            GUILayout.Space(15);
-                            GUILayout.Box(Textures.StatusActive, status);
-                            GUILayout.Space(3);
-                            GUILayout.Label("Active", GUILayout.ExpandWidth(false));
-                            GUILayout.Space(10);
-                            GUILayout.Box(Textures.StatusInactive, status);
-                            GUILayout.Space(3);
-                            GUILayout.Label("Inactive", GUILayout.ExpandWidth(false));
-                            GUILayout.Space(10);
-                            GUILayout.Box(Textures.StatusNeedRestart, status);
-                            GUILayout.Space(3);
-                            GUILayout.Label("Need restart", GUILayout.ExpandWidth(false));
-                            GUILayout.Space(10);
-                            GUILayout.Label("!!!", GUILayout.ExpandWidth(false));
-                            GUILayout.Space(3);
-                            GUILayout.Label("Errors", GUILayout.ExpandWidth(false));
-                            GUILayout.Space(10);
-                            GUILayout.Label("[CTRL + LClick]", bold, GUILayout.ExpandWidth(false));
-                            GUILayout.Space(3);
-                            GUILayout.Label("Drag window", GUILayout.ExpandWidth(false));
-                            //                        GUILayout.Space(10);
-                            //                        GUI.color = new Color32(255, 81, 83, 255);
-                            //                        GUILayout.Label("*", bold, GUILayout.ExpandWidth(false));
-                            //                        GUI.color = Color.white;
-                            //                        GUILayout.Space(3);
-                            //                        GUILayout.Label("Not support updates", GUILayout.ExpandWidth(false));
+                            GUILayout.Space(Scale(4));
+                            GUILayout.Box(MD3Graphics.StatusActiveDot, status, GUILayout.Width(Scale(12)), GUILayout.Height(Scale(18)));
+                            GUILayout.Space(Scale(4));
+                            GUILayout.Label("Active", md3Subtitle, GUILayout.ExpandWidth(false));
+                            GUILayout.Space(Scale(12));
+                            GUILayout.Box(MD3Graphics.StatusInactiveDot, status, GUILayout.Width(Scale(12)), GUILayout.Height(Scale(18)));
+                            GUILayout.Space(Scale(4));
+                            GUILayout.Label("Inactive", md3Subtitle, GUILayout.ExpandWidth(false));
+                            GUILayout.Space(Scale(12));
+                            GUILayout.Box(MD3Graphics.StatusRestartDot, status, GUILayout.Width(Scale(12)), GUILayout.Height(Scale(18)));
+                            GUILayout.Space(Scale(4));
+                            GUILayout.Label("Needs restart", md3Subtitle, GUILayout.ExpandWidth(false));
+                            GUILayout.Space(Scale(12));
+                            GUILayout.Label("ERR", md3ChipError, GUILayout.ExpandWidth(false));
+                            GUILayout.Space(Scale(4));
+                            GUILayout.Label("Load error", md3Subtitle, GUILayout.ExpandWidth(false));
+                            GUILayout.FlexibleSpace();
                             GUILayout.EndHorizontal();
 
                             if (GUI.changed)
@@ -1024,11 +1285,17 @@ namespace UnityModManagerNet
 
                             mScrollPosition[tabId] = GUILayout.BeginScrollView(mScrollPosition[tabId], minWidth);
 
-                            GUILayout.BeginVertical("box");
+                            GUILayout.BeginVertical(md3LogSurface);
 
                             for (int c = Logger.history.Count, i = Mathf.Max(0, c - Logger.historyCapacity); i < c; i++)
                             {
-                                GUILayout.Label(Logger.history[i]);
+                                var line = Logger.history[i];
+                                if (line.Contains("[Error]") || line.Contains("[Exception]"))
+                                    GUILayout.Label($"<color=\"{mTheme.ErrorHex}\">{line}</color>");
+                                else if (line.Contains("[Warning]"))
+                                    GUILayout.Label($"<color=\"{mTheme.WarningHex}\">{line}</color>");
+                                else
+                                    GUILayout.Label(line);
                             }
 
                             GUILayout.EndVertical();
@@ -1072,63 +1339,87 @@ namespace UnityModManagerNet
                         {
                             mScrollPosition[tabId] = GUILayout.BeginScrollView(mScrollPosition[tabId], minWidth);
 
-                            GUILayout.BeginVertical("box");
+                            // General Card
+                            GUILayout.BeginVertical(md3Card);
+                            GUILayout.Label("General", md3SectionTitle);
 
                             GUILayout.BeginHorizontal();
-                            GUILayout.Label("Hotkey (default Ctrl+F10)", GUILayout.ExpandWidth(false));
+                            GUILayout.Label("Hotkey (default Ctrl+F10)", GUILayout.Width(Scale(200)));
                             DrawKeybindingSmart(Params.Hotkey, "UMM Hotkey", null, GUILayout.ExpandWidth(false));
                             GUILayout.EndHorizontal();
 
-                            GUILayout.Space(5);
+                            GUILayout.Space(Scale(6));
 
                             GUILayout.BeginHorizontal();
-                            GUILayout.Label("Check updates", GUILayout.ExpandWidth(false));
+                            GUILayout.Label("Check updates", GUILayout.Width(Scale(200)));
                             ToggleGroup(Params.CheckUpdates, mCheckUpdateStrings, i => { Params.CheckUpdates = i; }, null, GUILayout.ExpandWidth(false), GUILayout.ExpandHeight(true));
                             GUILayout.EndHorizontal();
 
-                            GUILayout.Space(5);
+                            GUILayout.Space(Scale(6));
 
                             GUILayout.BeginHorizontal();
-                            GUILayout.Label("Show this window on startup", GUILayout.ExpandWidth(false));
+                            GUILayout.Label("Show this window on startup", GUILayout.Width(Scale(200)));
                             ToggleGroup(Params.ShowOnStart, mShowOnStartStrings, i => { Params.ShowOnStart = i; }, null, GUILayout.ExpandWidth(false));
                             GUILayout.EndHorizontal();
-
-                            GUILayout.Space(5);
-
-                            GUILayout.BeginVertical("box");
-                            GUILayout.Label("Window size", bold, GUILayout.ExpandWidth(false));
-                            GUILayout.BeginHorizontal();
-                            GUILayout.Label("Width ", GUILayout.ExpandWidth(false));
-                            mExpectedWindowSize.x = GUILayout.HorizontalSlider(mExpectedWindowSize.x, Mathf.Min(Screen.width, 960), Screen.width, GUILayout.Width(200));
-                            GUILayout.Label(" " + mExpectedWindowSize.x.ToString("f0") + " px ", GUILayout.ExpandWidth(false));
-                            GUILayout.EndHorizontal();
-                            GUILayout.BeginHorizontal();
-                            GUILayout.Label("Height", GUILayout.ExpandWidth(false));
-                            mExpectedWindowSize.y = GUILayout.HorizontalSlider(mExpectedWindowSize.y, Mathf.Min(Screen.height, 720), Screen.height, GUILayout.Width(200));
-                            GUILayout.Label(" " + mExpectedWindowSize.y.ToString("f0") + " px ", GUILayout.ExpandWidth(false));
-                            GUILayout.EndHorizontal();
-                            if (GUILayout.Button("Apply", button, GUILayout.ExpandWidth(false)))
-                            {
-                                mWindowSize.x = (int)mExpectedWindowSize.x;
-                                mWindowSize.y = (int)mExpectedWindowSize.y;
-                                CalculateWindowPos();
-                                Params.WindowWidth = mWindowSize.x;
-                                Params.WindowHeight = mWindowSize.y;
-                            }
                             GUILayout.EndVertical();
 
-                            GUILayout.Space(5);
+                            GUILayout.Space(Scale(6));
 
-                            GUILayout.BeginVertical("box");
-                            GUILayout.Label("UI", bold, GUILayout.ExpandWidth(false));
-                            GUILayout.Label("Font", GUILayout.ExpandWidth(false));
-                            PopupToggleGroup(ref mSelectedFont, mOSfonts, null, GUI.skin.button, GUILayout.Width(200));
+                            // Appearance (MD3 Theme + Font + Scale) Card
+                            GUILayout.BeginVertical(md3Card);
+                            GUILayout.Label("Appearance (Material Design 3)", md3SectionTitle);
+
                             GUILayout.BeginHorizontal();
-                            GUILayout.Label("Scale", GUILayout.ExpandWidth(false));
-                            mExpectedUIScale = GUILayout.HorizontalSlider(mExpectedUIScale, 0.5f, 5f, GUILayout.Width(200));
-                            GUILayout.Label(" " + mExpectedUIScale.ToString("f2"), GUILayout.ExpandWidth(false));
+                            GUILayout.Label("Theme Mode", GUILayout.Width(Scale(140)));
+                            for (int i = 0; i < MD3Theme.ThemeModeNames.Length; i++)
+                            {
+                                var modeStyle = (Params.UITheme == i) ? md3FilledButton : md3OutlinedButton;
+                                if (GUILayout.Button(MD3Theme.ThemeModeNames[i], modeStyle, GUILayout.ExpandWidth(false)))
+                                {
+                                    if (Params.UITheme != i)
+                                    {
+                                        Params.UITheme = i;
+                                        mThemeChanged = true;
+                                    }
+                                }
+                            }
                             GUILayout.EndHorizontal();
-                            if (GUILayout.Button("Apply", button, GUILayout.ExpandWidth(false)))
+
+                            GUILayout.Space(Scale(6));
+
+                            GUILayout.BeginHorizontal();
+                            GUILayout.Label("Color Palette", GUILayout.Width(Scale(140)));
+                            for (int i = 0; i < MD3Theme.PaletteNames.Length; i++)
+                            {
+                                var palStyle = (Params.UIColorScheme == i) ? md3FilledButton : md3TonalButton;
+                                if (GUILayout.Button(MD3Theme.PaletteNames[i], palStyle, GUILayout.ExpandWidth(false)))
+                                {
+                                    if (Params.UIColorScheme != i)
+                                    {
+                                        Params.UIColorScheme = i;
+                                        mThemeChanged = true;
+                                    }
+                                }
+                            }
+                            GUILayout.EndHorizontal();
+
+                            GUILayout.Space(Scale(8));
+
+                            GUILayout.BeginHorizontal();
+                            GUILayout.Label("Font", GUILayout.Width(Scale(140)));
+                            PopupToggleGroup(ref mSelectedFont, mOSfonts, null, md3TonalButton, GUILayout.Width(Scale(220)));
+                            GUILayout.EndHorizontal();
+
+                            GUILayout.Space(Scale(6));
+
+                            GUILayout.BeginHorizontal();
+                            GUILayout.Label("UI Scale", GUILayout.Width(Scale(140)));
+                            mExpectedUIScale = GUILayout.HorizontalSlider(mExpectedUIScale, 0.5f, 5f, GUILayout.Width(Scale(220)));
+                            GUILayout.Label(" " + mExpectedUIScale.ToString("f2") + "x", md3Chip, GUILayout.ExpandWidth(false));
+                            GUILayout.EndHorizontal();
+
+                            GUILayout.Space(Scale(6));
+                            if (GUILayout.Button("Apply Font & Scale", md3FilledButton, GUILayout.ExpandWidth(false)))
                             {
                                 var selectedFontName = (mOSfonts != null && mSelectedFont >= 0 && mSelectedFont < mOSfonts.Length)
                                     ? mOSfonts[mSelectedFont]
@@ -1143,20 +1434,46 @@ namespace UnityModManagerNet
                             }
                             GUILayout.EndVertical();
 
-                            GUILayout.Space(5);
+                            GUILayout.Space(Scale(6));
 
-                            GUILayout.BeginVertical("box");
-                            GUILayout.Label("Mods Hotkeys", bold, GUILayout.ExpandWidth(false));
+                            // Window Size Card
+                            GUILayout.BeginVertical(md3Card);
+                            GUILayout.Label("Window Size", md3SectionTitle);
+                            GUILayout.BeginHorizontal();
+                            GUILayout.Label("Width", GUILayout.Width(Scale(140)));
+                            mExpectedWindowSize.x = GUILayout.HorizontalSlider(mExpectedWindowSize.x, Mathf.Min(Screen.width, 960), Screen.width, GUILayout.Width(Scale(220)));
+                            GUILayout.Label(" " + mExpectedWindowSize.x.ToString("f0") + " px", md3Chip, GUILayout.ExpandWidth(false));
+                            GUILayout.EndHorizontal();
+                            GUILayout.BeginHorizontal();
+                            GUILayout.Label("Height", GUILayout.Width(Scale(140)));
+                            mExpectedWindowSize.y = GUILayout.HorizontalSlider(mExpectedWindowSize.y, Mathf.Min(Screen.height, 720), Screen.height, GUILayout.Width(Scale(220)));
+                            GUILayout.Label(" " + mExpectedWindowSize.y.ToString("f0") + " px", md3Chip, GUILayout.ExpandWidth(false));
+                            GUILayout.EndHorizontal();
+                            GUILayout.Space(Scale(4));
+                            if (GUILayout.Button("Apply Window Size", md3TonalButton, GUILayout.ExpandWidth(false)))
+                            {
+                                mWindowSize.x = (int)mExpectedWindowSize.x;
+                                mWindowSize.y = (int)mExpectedWindowSize.y;
+                                CalculateWindowPos();
+                                Params.WindowWidth = mWindowSize.x;
+                                Params.WindowHeight = mWindowSize.y;
+                            }
+                            GUILayout.EndVertical();
+
+                            GUILayout.Space(Scale(6));
+
+                            // Mods Hotkeys Card
+                            GUILayout.BeginVertical(md3Card);
+                            GUILayout.Label("Mods Hotkeys", md3SectionTitle);
                             var mods = modEntries;
                             for (int i = 0, c = mods.Count; i < c; i++)
                             {
                                 GUILayout.BeginHorizontal();
-                                GUILayout.Label($"{mods[i].Info.DisplayName}", GUILayout.Width(200));
+                                GUILayout.Label($"{mods[i].Info.DisplayName}", GUILayout.Width(Scale(200)));
                                 DrawKeybindingSmart(mods[i].Hotkey, "Hotkey", null, GUILayout.ExpandWidth(false));
                                 GUILayout.EndHorizontal();
-                                GUILayout.Space(5);
+                                GUILayout.Space(Scale(4));
                             }
-                            GUILayout.EndVertical();
                             GUILayout.EndVertical();
                             GUILayout.EndScrollView();
 
