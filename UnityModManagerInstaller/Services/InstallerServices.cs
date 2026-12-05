@@ -203,31 +203,39 @@ public static class AssemblyInjectorService
             MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig
         );
 
-        var importer = new Importer(module);
-        var assemblyType = importer.Import(typeof(System.Reflection.Assembly));
-        var pathType = importer.Import(typeof(Path));
-        var uriType = importer.Import(typeof(Uri));
-        var typeType = importer.Import(typeof(Type));
-        var methodBaseType = importer.Import(typeof(System.Reflection.MethodBase));
+        // Use the target game module's own corlib (netstandard / mscorlib) — NEVER import host .NET 10 System.Private.CoreLib!
+        var corlib = module.CorLibTypes.AssemblyRef;
+        var assemblyTypeRef = new TypeRefUser(module, "System.Reflection", "Assembly", corlib);
+        var pathTypeRef = new TypeRefUser(module, "System.IO", "Path", corlib);
+        var typeTypeRef = new TypeRefUser(module, "System", "Type", corlib);
+        var methodBaseTypeRef = new TypeRefUser(module, "System.Reflection", "MethodBase", corlib);
+        var bindingFlagsTypeRef = new TypeRefUser(module, "System.Reflection", "BindingFlags", corlib);
+        var consoleTypeRef = new TypeRefUser(module, "System", "Console", corlib);
+        var exceptionTypeRef = new TypeRefUser(module, "System", "Exception", corlib);
 
-        var getExecAsm = importer.Import(typeof(System.Reflection.Assembly).GetMethod("GetExecutingAssembly", Type.EmptyTypes)!);
-        var getCodeBase = importer.Import(typeof(System.Reflection.Assembly).GetProperty("CodeBase")!.GetGetMethod()!);
-        var uriCtor = importer.Import(typeof(Uri).GetConstructor(new[] { typeof(string) })!);
-        var getLocalPath = importer.Import(typeof(Uri).GetProperty("LocalPath")!.GetGetMethod()!);
-        var getDirName = importer.Import(typeof(Path).GetMethod("GetDirectoryName", new[] { typeof(string) })!);
-        var pathCombine = importer.Import(typeof(Path).GetMethod("Combine", new[] { typeof(string), typeof(string) })!);
-        var asmLoadFrom = importer.Import(typeof(System.Reflection.Assembly).GetMethod("LoadFrom", new[] { typeof(string) })!);
-        var asmGetType = importer.Import(typeof(System.Reflection.Assembly).GetMethod("GetType", new[] { typeof(string) })!);
-        var typeGetMethod = importer.Import(typeof(Type).GetMethod("GetMethod", new[] { typeof(string), typeof(System.Reflection.BindingFlags) })!);
-        var invokeMethod = importer.Import(typeof(System.Reflection.MethodBase).GetMethod("Invoke", new[] { typeof(object), typeof(object[]) })!);
-        var writeLine = importer.Import(typeof(Console).GetMethod("WriteLine", new[] { typeof(string) })!);
-        var objToString = importer.Import(typeof(object).GetMethod("ToString", Type.EmptyTypes)!);
+        var assemblySig = assemblyTypeRef.ToTypeSig();
+        var typeSig = typeTypeRef.ToTypeSig();
+        var methodInfoTypeRef = new TypeRefUser(module, "System.Reflection", "MethodInfo", corlib);
+        var methodInfoSig = methodInfoTypeRef.ToTypeSig();
+        var bindingFlagsSig = new ValueTypeSig(bindingFlagsTypeRef);
+        var objectArraySig = new SZArraySig(module.CorLibTypes.Object);
+
+        var getExecAsm = new MemberRefUser(module, "GetExecutingAssembly", MethodSig.CreateStatic(assemblySig), assemblyTypeRef);
+        var getLocation = new MemberRefUser(module, "get_Location", MethodSig.CreateInstance(module.CorLibTypes.String), assemblyTypeRef);
+        var getDirName = new MemberRefUser(module, "GetDirectoryName", MethodSig.CreateStatic(module.CorLibTypes.String, module.CorLibTypes.String), pathTypeRef);
+        var pathCombine = new MemberRefUser(module, "Combine", MethodSig.CreateStatic(module.CorLibTypes.String, module.CorLibTypes.String, module.CorLibTypes.String), pathTypeRef);
+        var asmLoadFrom = new MemberRefUser(module, "LoadFrom", MethodSig.CreateStatic(assemblySig, module.CorLibTypes.String), assemblyTypeRef);
+        var asmGetType = new MemberRefUser(module, "GetType", MethodSig.CreateInstance(typeSig, module.CorLibTypes.String), assemblyTypeRef);
+        var typeGetMethod = new MemberRefUser(module, "GetMethod", MethodSig.CreateInstance(methodInfoSig, module.CorLibTypes.String, bindingFlagsSig), typeTypeRef);
+        var invokeMethod = new MemberRefUser(module, "Invoke", MethodSig.CreateInstance(module.CorLibTypes.Object, module.CorLibTypes.Object, objectArraySig), methodBaseTypeRef);
+        var writeLine = new MemberRefUser(module, "WriteLine", MethodSig.CreateStatic(module.CorLibTypes.Void, module.CorLibTypes.String), consoleTypeRef);
+        var objToString = new MemberRefUser(module, "ToString", MethodSig.CreateInstance(module.CorLibTypes.String), module.CorLibTypes.Object.TypeDefOrRef);
 
         var body = new CilBody { InitLocals = true };
         var locFile = new Local(module.CorLibTypes.String);
-        var locAsm = new Local(assemblyType.ToTypeSig());
-        var locType = new Local(typeType.ToTypeSig());
-        var locEx = new Local(importer.ImportAsTypeSig(typeof(Exception)));
+        var locAsm = new Local(assemblySig);
+        var locType = new Local(typeSig);
+        var locEx = new Local(exceptionTypeRef.ToTypeSig());
         body.Variables.Add(locFile);
         body.Variables.Add(locAsm);
         body.Variables.Add(locType);
@@ -238,9 +246,7 @@ public static class AssemblyInjectorService
         var catchStart = OpCodes.Stloc.ToInstruction(locEx);
 
         body.Instructions.Add(tryStart);
-        body.Instructions.Add(OpCodes.Callvirt.ToInstruction(getCodeBase));
-        body.Instructions.Add(OpCodes.Newobj.ToInstruction(uriCtor));
-        body.Instructions.Add(OpCodes.Call.ToInstruction(getLocalPath));
+        body.Instructions.Add(OpCodes.Callvirt.ToInstruction(getLocation));
         body.Instructions.Add(OpCodes.Call.ToInstruction(getDirName));
         body.Instructions.Add(OpCodes.Ldstr.ToInstruction("UnityModManager"));
         body.Instructions.Add(OpCodes.Call.ToInstruction(pathCombine));
@@ -286,7 +292,7 @@ public static class AssemblyInjectorService
             TryEnd = catchStart,
             HandlerStart = catchStart,
             HandlerEnd = retInstr,
-            CatchType = importer.Import(typeof(Exception))
+            CatchType = exceptionTypeRef
         });
 
         startMethod.Body = body;
