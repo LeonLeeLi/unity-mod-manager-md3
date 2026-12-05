@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+VERSION="${1:?Usage: build-packages.sh <version> <publish_dir> <out_dir>}"
+PUBLISH_DIR="$(cd "${2:?Missing publish_dir}" && pwd)"
+OUT_DIR="$(mkdir -p "${3:?Missing out_dir}" && cd "$3" && pwd)"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+WORK_DIR="$(mktemp -d)"
+trap 'rm -rf "$WORK_DIR"' EXIT
+
+# Sanitize version for deb/rpm (strip leading 'v' and any -suffix for RPM Version field)
+CLEAN_VER="${VERSION#v}"
+RPM_VER="${CLEAN_VER%%-*}"
+DEB_VER="${CLEAN_VER}"
+
+ICON_PNG="$WORK_DIR/unity-mod-manager-md3.png"
+if command -v convert >/dev/null 2>&1 && [[ -f "$REPO_ROOT/UnityModManagerApp/icon.ico" ]]; then
+  convert "$REPO_ROOT/UnityModManagerApp/icon.ico[0]" -resize 256x256 "$ICON_PNG" || \
+    convert -size 256x256 xc:"#6750A4" "$ICON_PNG"
+else
+  # Fallback minimal valid 1x1 PNG if imagemagick is unavailable
+  python3 - "$ICON_PNG" <<'PY'
+import base64, sys
+from pathlib import Path
+Path(sys.argv[1]).write_bytes(base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+))
+PY
+fi
+
+echo "==> [1/4] Building tar.zst archive..."
+TAR_STAGE="$WORK_DIR/tar_stage/UnityModManager-MD3-${CLEAN_VER}-linux-x64"
+mkdir -p "$TAR_STAGE/Payload"
+install -m 0755 "$PUBLISH_DIR/UnityModManagerInstaller" "$TAR_STAGE/UnityModManagerInstaller"
+install -m 0644 "$PUBLISH_DIR/Payload/UnityModManager.dll" "$TAR_STAGE/Payload/UnityModManager.dll"
+tar -C "$WORK_DIR/tar_stage" -cf - "UnityModManager-MD3-${CLEAN_VER}-linux-x64" \
+  | zstd -19 -T0 -o "$OUT_DIR/UnityModManager-MD3-${CLEAN_VER}-linux-x64.tar.zst"
+
+echo "==> [2/4] Building .deb package..."
+DEB_ROOT="$WORK_DIR/deb_root"
+mkdir -p "$DEB_ROOT/DEBIAN" \
+         "$DEB_ROOT/opt/unity-mod-manager-md3/Payload" \
+         "$DEB_ROOT/usr/bin" \
+         "$DEB_ROOT/usr/share/applications" \
+         "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps"
+
+install -m 0755 "$PUBLISH_DIR/UnityModManagerInstaller" "$DEB_ROOT/opt/unity-mod-manager-md3/UnityModManagerInstaller"
+install -m 0644 "$PUBLISH_DIR/Payload/UnityModManager.dll" "$DEB_ROOT/opt/unity-mod-manager-md3/Payload/UnityModManager.dll"
+ln -sf /opt/unity-mod-manager-md3/UnityModManagerInstaller "$DEB_ROOT/usr/bin/unity-mod-manager-md3"
+install -m 0644 "$SCRIPT_DIR/unity-mod-manager-md3.desktop" "$DEB_ROOT/usr/share/applications/unity-mod-manager-md3.desktop"
+install -m 0644 "$ICON_PNG" "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/unity-mod-manager-md3.png"
+
+INSTALLED_SIZE="$(du -sk "$DEB_ROOT/opt" | awk '{print $1}')"
+cat >"$DEB_ROOT/DEBIAN/control" <<EOF
+Package: unity-mod-manager-md3
+Version: ${DEB_VER}
+Section: games
+Priority: optional
+Architecture: amd64
+Installed-Size: ${INSTALLED_SIZE}
+Maintainer: LeonLeeLi <LeonLeeLi@users.noreply.github.com>
+Description: Unity Mod Manager (Material Design 3) Installer for Linux
+ Material Design 3 desktop installer and mod manager for Unity games,
+ bundled with the MD3 in-game UnityModManager.dll payload.
+EOF
+dpkg-deb --build --root-owner-group "$DEB_ROOT" "$OUT_DIR/unity-mod-manager-md3_${DEB_VER}_amd64.deb"
+
+echo "==> [3/4] Building .rpm package..."
+RPM_TOP="$WORK_DIR/rpmbuild"
+mkdir -p "$RPM_TOP"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+rpmbuild -bb "$SCRIPT_DIR/unity-mod-manager-md3.spec" \
+  --define "_topdir $RPM_TOP" \
+  --define "pkg_version $RPM_VER" \
+  --define "src_dir $PUBLISH_DIR" \
+  --define "packaging_dir $SCRIPT_DIR" \
+  --define "icon_png $ICON_PNG"
+cp -f "$RPM_TOP"/RPMS/x86_64/*.rpm "$OUT_DIR/unity-mod-manager-md3-${CLEAN_VER}-1.x86_64.rpm"
+
+echo "==> [4/4] Building AppImage..."
+APPDIR="$WORK_DIR/AppDir"
+mkdir -p "$APPDIR/usr/bin/Payload" \
+         "$APPDIR/usr/share/applications" \
+         "$APPDIR/usr/share/icons/hicolor/256x256/apps"
+
+install -m 0755 "$PUBLISH_DIR/UnityModManagerInstaller" "$APPDIR/usr/bin/UnityModManagerInstaller"
+install -m 0644 "$PUBLISH_DIR/Payload/UnityModManager.dll" "$APPDIR/usr/bin/Payload/UnityModManager.dll"
+install -m 0644 "$SCRIPT_DIR/unity-mod-manager-md3.desktop" "$APPDIR/unity-mod-manager-md3.desktop"
+install -m 0644 "$SCRIPT_DIR/unity-mod-manager-md3.desktop" "$APPDIR/usr/share/applications/unity-mod-manager-md3.desktop"
+install -m 0644 "$ICON_PNG" "$APPDIR/unity-mod-manager-md3.png"
+install -m 0644 "$ICON_PNG" "$APPDIR/usr/share/icons/hicolor/256x256/apps/unity-mod-manager-md3.png"
+
+cat >"$APPDIR/AppRun" <<'EOF'
+#!/usr/bin/env bash
+HERE="$(dirname "$(readlink -f "${0}")")"
+exec "$HERE/usr/bin/UnityModManagerInstaller" "$@"
+EOF
+chmod +x "$APPDIR/AppRun"
+
+APPIMAGETOOL="${APPIMAGETOOL:-appimagetool}"
+ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" "$APPDIR" "$OUT_DIR/UnityModManager-MD3-${CLEAN_VER}-x86_64.AppImage"
+
+echo "==> All Linux packages generated in $OUT_DIR:"
+ls -lh "$OUT_DIR"

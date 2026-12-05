@@ -3,4 +3,7 @@
 .vs
 */*.csproj.user
 dist/
+publish/
+release-assets/
 *.tar.gz
+*.tar.zst

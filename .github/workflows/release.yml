@@ -1,0 +1,196 @@
+name: Build and Release MD3 Packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version tag (e.g. v0.33.4-md3)'
+        required: true
+        default: 'v0.33.4-md3'
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    name: Build Linux (AppImage, deb, rpm, tar.zst)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine version
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            VER="${{ github.event.inputs.version }}"
+          else
+            VER="${GITHUB_REF_NAME}"
+          fi
+          CLEAN_VER="${VER#v}"
+          echo "tag=$VER" >> "$GITHUB_OUTPUT"
+          echo "clean=$CLEAN_VER" >> "$GITHUB_OUTPUT"
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Linux packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zstd rpm dpkg-dev imagemagick curl zip
+          curl -fsSL -o /tmp/appimagetool \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool
+
+      - name: Build in-game MD3 UnityModManager.dll (net35)
+        run: |
+          dotnet build UnityModManager/UnityModManager.csproj -c Release \
+            -p:SolutionDir="$PWD/" \
+            -p:EnableDefaultEmbeddedResourceItems=false \
+            -p:GeneratePackageOnBuild=false
+
+      - name: Publish Linux x64 self-contained installer
+        run: |
+          dotnet publish UnityModManagerInstaller/UnityModManagerInstaller.csproj \
+            -c Release \
+            -r linux-x64 \
+            --self-contained true \
+            -p:PublishSingleFile=true \
+            -p:IncludeNativeLibrariesForSelfExtract=true \
+            -o publish/linux-x64
+          mkdir -p publish/linux-x64/Payload
+          cp -f UnityModManager/bin/Release/net35/UnityModManager.dll publish/linux-x64/Payload/UnityModManager.dll
+
+      - name: Build AppImage, .deb, .rpm, and .tar.zst
+        run: |
+          chmod +x packaging/linux/build-packages.sh
+          APPIMAGETOOL=/tmp/appimagetool \
+            ./packaging/linux/build-packages.sh "${{ steps.meta.outputs.clean }}" publish/linux-x64 release-assets
+
+      - name: Package standalone in-game UnityModManager.dll zip
+        run: |
+          zip -j "release-assets/UnityModManager-MD3-${{ steps.meta.outputs.clean }}-ingame-dll.zip" \
+            UnityModManager/bin/Release/net35/UnityModManager.dll
+
+      - name: Upload Linux release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-assets
+          path: release-assets/*
+
+  build-windows:
+    name: Build Windows (NSIS Setup)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Determine version
+        id: meta
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $ver = "${{ github.event.inputs.version }}"
+          } else {
+            $ver = "$env:GITHUB_REF_NAME"
+          }
+          $clean = $ver.TrimStart('v')
+          "tag=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "clean=$clean" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Ensure NSIS is available
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            if (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe") {
+              "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append
+            } else {
+              choco install nsis -y
+              "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append
+            }
+          }
+
+      - name: Build in-game MD3 UnityModManager.dll (net35)
+        shell: pwsh
+        run: |
+          dotnet build UnityModManager/UnityModManager.csproj -c Release `
+            -p:SolutionDir="$PWD\" `
+            -p:EnableDefaultEmbeddedResourceItems=false `
+            -p:GeneratePackageOnBuild=false
+
+      - name: Publish Windows x64 self-contained installer
+        shell: pwsh
+        run: |
+          dotnet publish UnityModManagerInstaller/UnityModManagerInstaller.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -o publish/win-x64
+          New-Item -ItemType Directory -Force -Path publish/win-x64/Payload | Out-Null
+          Copy-Item -Force UnityModManager/bin/Release/net35/UnityModManager.dll publish/win-x64/Payload/UnityModManager.dll
+
+      - name: Build NSIS Windows installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          $ver = "${{ steps.meta.outputs.clean }}"
+          makensis `
+            "/DVERSION=$ver" `
+            "/DPUBLISH_DIR=$PWD\publish\win-x64" `
+            "/DOUT_FILE=$PWD\release-assets\UnityModManager-MD3-$ver-win-x64-setup.exe" `
+            packaging\windows\installer.nsi
+
+      - name: Upload Windows release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-assets
+          path: release-assets/*
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-linux, build-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Determine release tag
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            VER="${{ github.event.inputs.version }}"
+          else
+            VER="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: all-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd all-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Unity Mod Manager MD3 ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          files: all-assets/*

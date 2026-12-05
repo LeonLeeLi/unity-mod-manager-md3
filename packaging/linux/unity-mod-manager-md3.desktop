@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Unity Mod Manager (MD3)
+Comment=Material Design 3 Installer & Mod Manager for Unity games
+Exec=unity-mod-manager-md3
+Icon=unity-mod-manager-md3
+Terminal=false
+Categories=Game;Utility;
+StartupWMClass=UnityModManagerInstaller
