@@ -5,6 +5,10 @@
 <h1 align="center">Unity Mod Manager — Material Design 3</h1>
 
 <p align="center">
+  <strong>English</strong> | <a href="README_zh-CN.md">简体中文</a>
+</p>
+
+<p align="center">
   A Material Design 3 redesign of <strong>Unity Mod Manager</strong> with a native cross-platform <strong>Linux &amp; Windows</strong> desktop installer and full Linux / Unity 6 font compatibility.
 </p>
 
