@@ -29,6 +29,7 @@ namespace UnityModManagerNet
             public float WindowHeight;
             public float UIScale = 1f;
             public string UIFont = null;
+            public string UILanguage = null;
             public int UITheme = 0;
             public int UIColorScheme = 0;
             public DateTime LastUpdateCheck;
