@@ -64,6 +64,35 @@ Grab the package for your platform from [GitHub Releases](https://github.com/Leo
 
 ---
 
+## Contributing Translations (i18n)
+
+Both the **Desktop Installer** (`UnityModManagerInstaller`) and the **In-Game MD3 Overlay** (`UnityModManager.dll`) support extensible JSON-based localization. Currently built-in languages are **English (`en`)**, **Simplified Chinese (`zh-CN`)**, and **Traditional Chinese (`zh-TW`)**.
+
+### 1. Desktop Installer Translations
+1. Copy [`UnityModManagerInstaller/Localization/en.json`](UnityModManagerInstaller/Localization/en.json) to `UnityModManagerInstaller/Localization/<lang-code>.json` (e.g., `ja.json`, `ko.json`, `ru.json`).
+2. Set `"_langName"` to the native display name of your language (e.g., `"日本語"`, `"한국어"`), and translate all values while preserving format placeholders such as `{0}` and `{1}`.
+3. **Test without rebuilding**: Drop your `<lang-code>.json` into a `Localization/` folder next to `UnityModManagerInstaller` and restart the app — it will be discovered automatically.
+4. Submit a Pull Request adding your file under `UnityModManagerInstaller/Localization/` and register the code in `LocalizationService.cs` if you want it bundled by default.
+
+### 2. In-Game MD3 Overlay Translations
+1. **Test without rebuilding**: Create a `Localization/` folder next to `UnityModManager.dll` (i.e. `<Game>_Data/Managed/UnityModManager/Localization/`) and place `<lang-code>.json` inside:
+   ```json
+   {
+     "_langName": "日本語",
+     "app.title": "Unity Mod Manager",
+     "tab.mods": "Mod",
+     "tab.logs": "ログ",
+     "tab.settings": "設定",
+     "bottom.save": "保存",
+     "bottom.close": "閉じる"
+   }
+   ```
+   See [`UnityModManager/MD3Localization.cs`](UnityModManager/MD3Localization.cs) (`CreateEnglishPack`) for the full list of keys, and [`UnityModManager/Localization/README.md`](UnityModManager/Localization/README.md) for details.
+2. Any missing keys automatically fall back to English (`en`).
+3. Save files as **UTF-8 (without BOM)** and open a Pull Request to include your language pack in the repository.
+
+---
+
 ## Upstream & Libraries
 
 Forked from [newman55/unity-mod-manager](https://github.com/newman55/unity-mod-manager) ([Nexus Mods](https://www.nexusmods.com/site/mods/21)).
