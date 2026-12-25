@@ -329,7 +329,7 @@ namespace UnityModManagerNet.ConsoleInstaller
             gamePath = "";
             if (string.IsNullOrEmpty(selectedGameParams.Path) || !Directory.Exists(selectedGameParams.Path))
             {
-                var result = Utils.FindGameFolder(selectedGame.Folder);
+                var result = Utils.FindGameFolder(selectedGame);
                 if (string.IsNullOrEmpty(result))
                 {
                     Log.Print($"Game folder '{selectedGame.Folder}' not found.");
@@ -347,6 +347,8 @@ namespace UnityModManagerNet.ConsoleInstaller
                 }
             }
 
+            selectedGameParams.Path = Utils.ResolveMacGamePath(selectedGameParams.Path, selectedGame);
+
             if (!Utils.IsDirectoryWritable(selectedGameParams.Path))
             {
                 SelectGameFolder();
@@ -360,7 +362,7 @@ namespace UnityModManagerNet.ConsoleInstaller
 
             if (Utils.IsMacPlatform() && !selectedGameParams.Path.EndsWith(".app"))
             {
-                Log.Print("Select the game folder where name ending with '.app'.");
+                Log.Print("Select the game's '.app' or the folder that contains it.");
                 SelectGameFolder();
             }
 
@@ -832,7 +834,7 @@ namespace UnityModManagerNet.ConsoleInstaller
                 goto ReadAgain;
             }
 
-            selectedGameParams.Path = l;
+            selectedGameParams.Path = Utils.ResolveMacGamePath(l, selectedGame);
         }
 
         static bool TestWritePermissions()
@@ -959,7 +961,8 @@ namespace UnityModManagerNet.ConsoleInstaller
                             var relativeManagerAssemblyPath = managerAssemblyPath.Substring(gamePath.Length).Trim(Path.DirectorySeparatorChar);
 
                             // Setting the paths to UnityModManager.dll and to the executable file in the UnityDoorstop configuration file.
-                            var configText = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Path.GetFileName(doorstopConfigPath)));
+                            // A release packed on Windows can hold run.sh with CRLF line endings, which a shell can't run.
+                            var configText = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Path.GetFileName(doorstopConfigPath))).Replace("\r\n", "\n");
                             configText = Regex.Replace(configText, @"target_assembly=""Doorstop.dll""", $"target_assembly=\"{relativeManagerAssemblyPath}\"", RegexOptions.Multiline);
                             configText = Regex.Replace(configText, @"executable_name=""""", $"executable_name=\"{Path.GetFileName(gameExePath)}\"", RegexOptions.Multiline);
                             File.WriteAllText(doorstopConfigPath, configText);
@@ -976,7 +979,8 @@ namespace UnityModManagerNet.ConsoleInstaller
                             //var relativeManagerAssemblyPath = managerAssemblyPath.Substring(gamePath.Length).Trim(Path.DirectorySeparatorChar);
 
                             // Setting the paths to UnityModManager.dll and to the executable file in the UnityDoorstop configuration file.
-                            var configText = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Path.GetFileName(doorstopConfigPath)));
+                            // A release packed on Windows can hold run.sh with CRLF line endings, which a shell can't run.
+                            var configText = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Path.GetFileName(doorstopConfigPath))).Replace("\r\n", "\n");
                             configText = Regex.Replace(configText, @"target_assembly=""Doorstop.dll""", $"target_assembly=\"Contents/Resources/Data/Managed/UnityModManager/UnityModManager.dll\"", RegexOptions.Multiline);
                             configText = Regex.Replace(configText, @"executable_name=""""", $"executable_name=\"Contents/MacOS/{Path.GetFileName(gameExePath)}\"", RegexOptions.Multiline);
                             File.WriteAllText(doorstopConfigPath, configText);
